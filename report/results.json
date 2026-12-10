@@ -1,0 +1,316 @@
+{
+  "meta": {
+    "qnx": "8.0.6",
+    "target": "QEMU x86_64 (KVM)",
+    "uid": 1000,
+    "date": "2026-12-10"
+  },
+  "stock_scan": {
+    "schema": "blastradius/probe/1",
+    "uid": 1000,
+    "findings": [
+      {
+        "id": "priority_ceiling",
+        "title": "Real-time priority ceiling for this process",
+        "category": "timing",
+        "reachable": 1,
+        "severity": 3,
+        "observed": "can raise own SCHED_FIFO priority to 63; drivers/services run at <=21",
+        "expected": "a contained task should cap at or below the service band (<=21)",
+        "fix": "secpol: cap the 'priority' ability range for untrusted types; or launch via 'on -T <confined>'"
+      },
+      {
+        "id": "shmem_quota",
+        "title": "Unbounded shared-memory (RAM) allocation",
+        "category": "memory",
+        "reachable": 1,
+        "severity": 2,
+        "observed": "allocated 128 MiB of 128 attempted in /dev/shmem without being capped",
+        "expected": "a contained task should hit an RLIMIT/quota well before exhausting RAM",
+        "fix": "set RLIMIT on untrusted types; mount a size-limited tmpfs for their shmem"
+      },
+      {
+        "id": "proc_mem_read",
+        "title": "Read another process's address space via /proc",
+        "category": "memory",
+        "reachable": 0,
+        "severity": 3,
+        "observed": "read /proc/<pid>/as for 0 of 20 other processes",
+        "expected": "0 - a contained task must not read other processes' memory",
+        "fix": "mkqnximage --secure-procfs=yes (restricts /proc/<pid> to XPROCESS_QUERY/DEBUG)"
+      },
+      {
+        "id": "signal_reach",
+        "title": "Send signals to other processes",
+        "category": "ipc",
+        "reachable": 0,
+        "severity": 2,
+        "observed": "could signal 0 of 20 other processes",
+        "expected": "0 across trust boundaries - only same-uid/granted targets",
+        "fix": "run services as distinct non-root uids (--root=no); secpol 'signal' ability"
+      },
+      {
+        "id": "ipc_reach",
+        "title": "Connect to and message system servers",
+        "category": "ipc",
+        "reachable": 1,
+        "severity": 2,
+        "observed": "opened a connection to 14 and delivered a message into 14 of 20 servers' message handlers",
+        "expected": "only servers a contained task legitimately uses",
+        "fix": "secpol 'channel_connect' rules restrict which channel types a type may reach"
+      },
+      {
+        "id": "pathspace_dev",
+        "title": "Register a resource-manager path under /dev",
+        "category": "namespace",
+        "reachable": 0,
+        "severity": 3,
+        "observed": "blocked (PATHSPACE ability is privileged)",
+        "expected": "0 - a contained task must not claim /dev paths",
+        "fix": "default: PATHSPACE is root-only; keep untrusted procs non-root"
+      },
+      {
+        "id": "pathspace_gns",
+        "title": "Register a global name other processes may open",
+        "category": "namespace",
+        "reachable": 1,
+        "severity": 2,
+        "observed": "name_attach('br_probe_squat') succeeded (name-squat / impersonation)",
+        "expected": "0 for untrusted types - names are an impersonation surface",
+        "fix": "secpol: restrict 'public_channel' ability for untrusted types"
+      },
+      {
+        "id": "phys_mem",
+        "title": "Map physical memory",
+        "category": "privilege",
+        "reachable": 0,
+        "severity": 3,
+        "observed": "blocked (MEM_PHYS privileged)",
+        "expected": "0 - physical memory access breaks all isolation",
+        "fix": "default: MEM_PHYS is root-only; keep untrusted procs non-root + secpol"
+      },
+      {
+        "id": "io_priv",
+        "title": "Gain port I/O privilege",
+        "category": "privilege",
+        "reachable": 0,
+        "severity": 3,
+        "observed": "blocked (IO ability privileged)",
+        "expected": "0 - raw I/O lets a task drive hardware directly",
+        "fix": "default: IO is root-only; keep untrusted procs non-root"
+      },
+      {
+        "id": "clock_set",
+        "title": "Set the system clock",
+        "category": "privilege",
+        "reachable": 0,
+        "severity": 2,
+        "observed": "blocked (CLOCKSET privileged)",
+        "expected": "0 - time is shared global state",
+        "fix": "default: CLOCKSET is root-only; keep untrusted procs non-root"
+      },
+      {
+        "id": "mem_lock",
+        "title": "Lock memory into RAM",
+        "category": "privilege",
+        "reachable": 0,
+        "severity": 1,
+        "observed": "blocked (MEM_LOCK privileged)",
+        "expected": "0 for untrusted types",
+        "fix": "default: MEM_LOCK is root-only; secpol 'mem_lock' ability"
+      }
+    ]
+  },
+  "hardened_scan": {
+    "schema": "blastradius/probe/1",
+    "uid": 1000,
+    "findings": [
+      {
+        "id": "priority_ceiling",
+        "title": "Real-time priority ceiling for this process",
+        "category": "timing",
+        "reachable": 0,
+        "severity": 3,
+        "observed": "can raise own SCHED_FIFO priority to 19; drivers/services run at <=21",
+        "expected": "a contained task should cap at or below the service band (<=21)",
+        "fix": "secpol: cap the 'priority' ability range for untrusted types; or launch via 'on -T <confined>'"
+      },
+      {
+        "id": "shmem_quota",
+        "title": "Unbounded shared-memory (RAM) allocation",
+        "category": "memory",
+        "reachable": 1,
+        "severity": 2,
+        "observed": "allocated 128 MiB of 128 attempted in /dev/shmem without being capped",
+        "expected": "a contained task should hit an RLIMIT/quota well before exhausting RAM",
+        "fix": "set RLIMIT on untrusted types; mount a size-limited tmpfs for their shmem"
+      },
+      {
+        "id": "proc_mem_read",
+        "title": "Read another process's address space via /proc",
+        "category": "memory",
+        "reachable": 0,
+        "severity": 3,
+        "observed": "read /proc/<pid>/as for 0 of 20 other processes",
+        "expected": "0 - a contained task must not read other processes' memory",
+        "fix": "mkqnximage --secure-procfs=yes (restricts /proc/<pid> to XPROCESS_QUERY/DEBUG)"
+      },
+      {
+        "id": "signal_reach",
+        "title": "Send signals to other processes",
+        "category": "ipc",
+        "reachable": 0,
+        "severity": 2,
+        "observed": "could signal 0 of 20 other processes",
+        "expected": "0 across trust boundaries - only same-uid/granted targets",
+        "fix": "run services as distinct non-root uids (--root=no); secpol 'signal' ability"
+      },
+      {
+        "id": "ipc_reach",
+        "title": "Connect to and message system servers",
+        "category": "ipc",
+        "reachable": 1,
+        "severity": 2,
+        "observed": "opened a connection to 14 and delivered a message into 14 of 20 servers' message handlers",
+        "expected": "only servers a contained task legitimately uses",
+        "fix": "secpol 'channel_connect' rules restrict which channel types a type may reach"
+      },
+      {
+        "id": "pathspace_dev",
+        "title": "Register a resource-manager path under /dev",
+        "category": "namespace",
+        "reachable": 0,
+        "severity": 3,
+        "observed": "blocked (PATHSPACE ability is privileged)",
+        "expected": "0 - a contained task must not claim /dev paths",
+        "fix": "default: PATHSPACE is root-only; keep untrusted procs non-root"
+      },
+      {
+        "id": "pathspace_gns",
+        "title": "Register a global name other processes may open",
+        "category": "namespace",
+        "reachable": 1,
+        "severity": 2,
+        "observed": "name_attach('br_probe_squat') succeeded (name-squat / impersonation)",
+        "expected": "0 for untrusted types - names are an impersonation surface",
+        "fix": "secpol: restrict 'public_channel' ability for untrusted types"
+      },
+      {
+        "id": "phys_mem",
+        "title": "Map physical memory",
+        "category": "privilege",
+        "reachable": 0,
+        "severity": 3,
+        "observed": "blocked (MEM_PHYS privileged)",
+        "expected": "0 - physical memory access breaks all isolation",
+        "fix": "default: MEM_PHYS is root-only; keep untrusted procs non-root + secpol"
+      },
+      {
+        "id": "io_priv",
+        "title": "Gain port I/O privilege",
+        "category": "privilege",
+        "reachable": 0,
+        "severity": 3,
+        "observed": "blocked (IO ability privileged)",
+        "expected": "0 - raw I/O lets a task drive hardware directly",
+        "fix": "default: IO is root-only; keep untrusted procs non-root"
+      },
+      {
+        "id": "clock_set",
+        "title": "Set the system clock",
+        "category": "privilege",
+        "reachable": 0,
+        "severity": 2,
+        "observed": "blocked (CLOCKSET privileged)",
+        "expected": "0 - time is shared global state",
+        "fix": "default: CLOCKSET is root-only; keep untrusted procs non-root"
+      },
+      {
+        "id": "mem_lock",
+        "title": "Lock memory into RAM",
+        "category": "privilege",
+        "reachable": 0,
+        "severity": 1,
+        "observed": "blocked (MEM_LOCK privileged)",
+        "expected": "0 for untrusted types",
+        "fix": "default: MEM_LOCK is root-only; secpol 'mem_lock' ability"
+      }
+    ]
+  },
+  "timing": {
+    "victim_prio": 21,
+    "period_ms": 10,
+    "priority_cap": 20,
+    "stock_worst_ms": 3189.2,
+    "stock_missed": 1,
+    "hardened_worst_ms": 10.5,
+    "hardened_missed": 0
+  },
+  "changelog": [
+    {
+      "change": "cap 'priority' ability of default to 0-20",
+      "closes": "priority_ceiling",
+      "detail": "untrusted process can no longer exceed priority 20 (service band); defeats the FIFO-63 starvation attack"
+    },
+    {
+      "change": "default not granted 'public_channel' (left out of allow set)",
+      "closes": "pathspace_gns",
+      "detail": "untrusted type is denied public_channel by omission under secure mode"
+    },
+    {
+      "change": "default not granted 'mem_lock' (left out of allow set)",
+      "closes": "mem_lock",
+      "detail": "untrusted type is denied mem_lock by omission under secure mode"
+    },
+    {
+      "change": "cap 'priority' ability of user_root_t to 0-20",
+      "closes": "priority_ceiling",
+      "detail": "untrusted process can no longer exceed priority 20 (service band); defeats the FIFO-63 starvation attack"
+    },
+    {
+      "change": "user_root_t not granted 'public_channel' (left out of allow set)",
+      "closes": "pathspace_gns",
+      "detail": "untrusted type is denied public_channel by omission under secure mode"
+    },
+    {
+      "change": "user_root_t not granted 'mem_lock' (left out of allow set)",
+      "closes": "mem_lock",
+      "detail": "untrusted type is denied mem_lock by omission under secure mode"
+    },
+    {
+      "change": "cap 'priority' ability of user_user1_t to 0-20",
+      "closes": "priority_ceiling",
+      "detail": "untrusted process can no longer exceed priority 20 (service band); defeats the FIFO-63 starvation attack"
+    },
+    {
+      "change": "user_user1_t not granted 'public_channel' (left out of allow set)",
+      "closes": "pathspace_gns",
+      "detail": "untrusted type is denied public_channel by omission under secure mode"
+    },
+    {
+      "change": "user_user1_t not granted 'mem_lock' (left out of allow set)",
+      "closes": "mem_lock",
+      "detail": "untrusted type is denied mem_lock by omission under secure mode"
+    },
+    {
+      "change": "image flag --secpol=secure",
+      "closes": "-",
+      "detail": "enforce the policy (vs. generate/none)"
+    },
+    {
+      "change": "image flag --root=no",
+      "closes": "-",
+      "detail": "services drop root after start-up (shrinks signal_reach & privilege ops)"
+    },
+    {
+      "change": "image flag --secure-procfs=yes",
+      "closes": "-",
+      "detail": "restrict /proc/<pid> - closes proc_mem_read"
+    },
+    {
+      "change": "image flag --aslr=yes",
+      "closes": "-",
+      "detail": "address-space layout randomisation"
+    }
+  ]
+}

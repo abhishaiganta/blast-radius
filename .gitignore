@@ -1,0 +1,10 @@
+# build artifacts / images (multi-GB, rebuildable)
+/images/*.bin
+/images/*.vmdk
+/images/disk-*
+work/
+*.o
+__pycache__/
+*.pyc
+# local VM working dirs
+qnxhack/
