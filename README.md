@@ -5,9 +5,11 @@
 > QNX 8.0 image, then generates the hardening that shrinks the answer — and
 > proves the fix on the same running system.
 
+[![blast-radius CI](https://github.com/abhishaiganta/blast-radius/actions/workflows/ci.yml/badge.svg)](https://github.com/abhishaiganta/blast-radius/actions/workflows/ci.yml)
+
 **Category:** Developer Tooling & Host Tools
 **Target:** QNX SDP 8.0.6, x86-64, QEMU (KVM) — no hardware required
-**License:** Apache-2.0
+**License:** Apache-2.0 · **Use it:** audit your own QNX and [gate it in CI](#use-it-on-your-own-system--and-gate-it-in-ci)
 
 ---
 
