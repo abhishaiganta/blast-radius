@@ -1,0 +1,9 @@
+# Keep scripts and sources LF on every platform so the QEMU pipeline and the
+# QNX-side shell scripts run correctly when cloned on Linux.
+*.sh  text eol=lf
+*.c   text eol=lf
+*.h   text eol=lf
+*.py  text eol=lf
+*.secpol text eol=lf
+*.md  text
+*.jpg binary
