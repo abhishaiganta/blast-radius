@@ -1528,12 +1528,22 @@ document.getElementById('scope-desc').textContent =
   `Real per-beat wake latency measured on the target. An unprivileged process (uid ${m.uid??1000}) grabs the highest priority it can and spins on every CPU.`;
 document.getElementById('reads').innerHTML = (t.stock_worst_ms!=null)?
   `<div class="read bad"><div class="k">STOCK &middot; WORST STALL</div>
-     <div class="v">${t.stock_worst_ms.toFixed(0)}<span style="font-size:16px"> ms</span></div>
+     <div class="v"><span id="rvS">${t.stock_worst_ms.toFixed(0)}</span><span style="font-size:16px"> ms</span></div>
      <div class="sub">${t.stock_missed??'?'} deadline(s) missed</div></div>
    <div class="read good"><div class="k">HARDENED &middot; procnto -P ${t.priority_cap??20}</div>
-     <div class="v">${(t.hardened_worst_ms??0).toFixed(1)}<span style="font-size:16px"> ms</span></div>
+     <div class="v"><span id="rvH">${(t.hardened_worst_ms??0).toFixed(1)}</span><span style="font-size:16px"> ms</span></div>
      <div class="sub">hog denied FIFO 63 &middot; residual is QEMU host jitter</div></div>`
   :`<div class="read">timing capture not run</div>`;
+// one authentic motion: the readings count up, like an instrument settling
+if(!reduce && t.stock_worst_ms!=null){
+  const countUp=(id,to,dp)=>{const el=document.getElementById(id);if(!el)return;
+    const t0=performance.now(),dur=1300;
+    const step=now=>{const k=Math.min(1,(now-t0)/dur),e=1-Math.pow(1-k,3);
+      el.textContent=(to*e).toFixed(dp); if(k<1)requestAnimationFrame(step);};
+    requestAnimationFrame(step);};
+  countUp('rvS', t.stock_worst_ms, 0);
+  countUp('rvH', t.hardened_worst_ms??0, 1);
+}
 if(t.stock_worst_ms!=null){
   const ratio=Math.round(t.stock_worst_ms/Math.max(t.hardened_worst_ms,0.1));
   document.getElementById('verdict').innerHTML =
