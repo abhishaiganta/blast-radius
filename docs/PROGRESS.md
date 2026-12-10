@@ -2,6 +2,23 @@
 
 A running record of what's built, decided, and still open. Newest at top.
 
+## 2026-12-10 — FFI / ISO 26262 framing + bad-PR demo (in progress)
+
+Positioning the tool for QNX's actual market: safety teams must argue
+**freedom from interference** (ISO 26262-6 Annex D / Part 9 §6; IEC 62304
+segregation). Made the output speak that language.
+
+- [x] `scoring.FFI_CATEGORY` / `ffi_category()`: each channel mapped to Timing &
+      execution / Memory / Exchange of information.
+- [x] `docs/freedom-from-interference.md`: full mapping table + how to use the
+      output as safety-case evidence + honest "measurement not certification".
+- [x] Report shows an "ISO 26262 FFI" column; footer frames it as FFI evidence.
+- [x] SARIF rules carry `ffiCategory` + iso26262 tags.
+- [ ] Bad-PR demo: CI gates `examples/candidate-scan.json` vs the hardened
+      baseline; a demo PR swaps the candidate to a regressed scan so CI goes red
+      with the exact re-opened channel. (candidate-scan.json committed = good.)
+- [ ] Explore QNX Adaptive Partitioning (APS) as a second FFI containment lever.
+
 ## 2026-12-10 — CI gate + "audit your own QNX" reframe (DONE)
 
 Turned Blast Radius from an impressive demo into a tool teams *adopt* — a gate you

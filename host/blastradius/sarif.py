@@ -10,7 +10,7 @@ low->note). Contained channels produce no alert.
 """
 from __future__ import annotations
 import json
-from .scoring import Finding, CATEGORY_LABEL
+from .scoring import Finding, CATEGORY_LABEL, ffi_category
 
 TOOL_URI = "https://github.com/abhishaiganta/blast-radius"
 _LEVEL = {3: "error", 2: "warning", 1: "note", 0: "note"}
@@ -27,8 +27,10 @@ def _rule(f: Finding) -> dict:
         "defaultConfiguration": {"level": _LEVEL.get(f.severity, "note")},
         "properties": {
             "category": CATEGORY_LABEL.get(f.category, f.category),
+            "ffiCategory": ffi_category(f.id),
             "severity": f.severity,
-            "tags": ["qnx", "isolation", "freedom-from-interference", f.category],
+            "tags": ["qnx", "isolation", "freedom-from-interference",
+                     "iso26262", f.category, ffi_category(f.id)],
         },
     }
 

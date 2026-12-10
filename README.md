@@ -48,8 +48,11 @@ Blast Radius is that missing tool — and it’s *empirical*, not static: it
 actually *tries* each interference channel on the running system and reports
 what QNX allowed, then closes the gaps with QNX’s own mechanisms (`procnto -P`,
 `secpolgenerate` → secure policy, `--secure-procfs`, root-drop). This is exactly
-the “freedom from interference” argument every ISO 26262 / IEC 62304 integrator
-on QNX has to make, turned into a tool.
+the **freedom from interference** argument every ISO 26262 / IEC 62304 integrator
+on QNX has to make, turned into a tool. Each channel is mapped to the ISO 26262
+interference category it violates — see
+[docs/freedom-from-interference.md](docs/freedom-from-interference.md) — so the
+report is usable as **evidence for a safety case**, not just a security scan.
 
 ## Use it on your own system — and gate it in CI
 

@@ -119,7 +119,7 @@
   <h3 class="sec">Findings</h3>
   <div class="panel" style="padding:6px 10px">
     <table id="findings"><thead><tr>
-      <th>Channel</th><th>Status</th><th>Observed on stock</th><th>Fix applied</th>
+      <th>Channel</th><th>ISO 26262 FFI</th><th>Status</th><th>Observed on stock</th><th>Fix applied</th>
     </tr></thead><tbody></tbody></table>
   </div>
 
@@ -157,7 +157,8 @@
         "severity": 3,
         "observed": "can raise own SCHED_FIFO priority to 63; drivers/services run at <=21",
         "expected": "a contained task should cap at or below the service band (<=21)",
-        "fix": "secpol: cap the 'priority' ability range for untrusted types; or launch via 'on -T <confined>'"
+        "fix": "secpol: cap the 'priority' ability range for untrusted types; or launch via 'on -T <confined>'",
+        "ffi": "Timing and execution"
       },
       {
         "id": "shmem_quota",
@@ -167,7 +168,8 @@
         "severity": 2,
         "observed": "allocated 128 MiB of 128 attempted in /dev/shmem without being capped",
         "expected": "a contained task should hit an RLIMIT/quota well before exhausting RAM",
-        "fix": "set RLIMIT on untrusted types; mount a size-limited tmpfs for their shmem"
+        "fix": "set RLIMIT on untrusted types; mount a size-limited tmpfs for their shmem",
+        "ffi": "Timing and execution"
       },
       {
         "id": "proc_mem_read",
@@ -177,7 +179,8 @@
         "severity": 3,
         "observed": "read /proc/<pid>/as for 0 of 20 other processes",
         "expected": "0 - a contained task must not read other processes' memory",
-        "fix": "mkqnximage --secure-procfs=yes (restricts /proc/<pid> to XPROCESS_QUERY/DEBUG)"
+        "fix": "mkqnximage --secure-procfs=yes (restricts /proc/<pid> to XPROCESS_QUERY/DEBUG)",
+        "ffi": "Memory"
       },
       {
         "id": "signal_reach",
@@ -187,7 +190,8 @@
         "severity": 2,
         "observed": "could signal 0 of 20 other processes",
         "expected": "0 across trust boundaries - only same-uid/granted targets",
-        "fix": "run services as distinct non-root uids (--root=no); secpol 'signal' ability"
+        "fix": "run services as distinct non-root uids (--root=no); secpol 'signal' ability",
+        "ffi": "Exchange of information"
       },
       {
         "id": "ipc_reach",
@@ -197,7 +201,8 @@
         "severity": 2,
         "observed": "opened a connection to 14 and delivered a message into 14 of 20 servers' message handlers",
         "expected": "only servers a contained task legitimately uses",
-        "fix": "secpol 'channel_connect' rules restrict which channel types a type may reach"
+        "fix": "secpol 'channel_connect' rules restrict which channel types a type may reach",
+        "ffi": "Exchange of information"
       },
       {
         "id": "pathspace_dev",
@@ -207,7 +212,8 @@
         "severity": 3,
         "observed": "blocked (PATHSPACE ability is privileged)",
         "expected": "0 - a contained task must not claim /dev paths",
-        "fix": "default: PATHSPACE is root-only; keep untrusted procs non-root"
+        "fix": "default: PATHSPACE is root-only; keep untrusted procs non-root",
+        "ffi": "Exchange of information"
       },
       {
         "id": "pathspace_gns",
@@ -217,7 +223,8 @@
         "severity": 2,
         "observed": "name_attach('br_probe_squat') succeeded (name-squat / impersonation)",
         "expected": "0 for untrusted types - names are an impersonation surface",
-        "fix": "secpol: restrict 'public_channel' ability for untrusted types"
+        "fix": "secpol: restrict 'public_channel' ability for untrusted types",
+        "ffi": "Exchange of information"
       },
       {
         "id": "phys_mem",
@@ -227,7 +234,8 @@
         "severity": 3,
         "observed": "blocked (MEM_PHYS privileged)",
         "expected": "0 - physical memory access breaks all isolation",
-        "fix": "default: MEM_PHYS is root-only; keep untrusted procs non-root + secpol"
+        "fix": "default: MEM_PHYS is root-only; keep untrusted procs non-root + secpol",
+        "ffi": "Memory"
       },
       {
         "id": "io_priv",
@@ -237,7 +245,8 @@
         "severity": 3,
         "observed": "blocked (IO ability privileged)",
         "expected": "0 - raw I/O lets a task drive hardware directly",
-        "fix": "default: IO is root-only; keep untrusted procs non-root"
+        "fix": "default: IO is root-only; keep untrusted procs non-root",
+        "ffi": "Memory"
       },
       {
         "id": "clock_set",
@@ -247,7 +256,8 @@
         "severity": 2,
         "observed": "blocked (CLOCKSET privileged)",
         "expected": "0 - time is shared global state",
-        "fix": "default: CLOCKSET is root-only; keep untrusted procs non-root"
+        "fix": "default: CLOCKSET is root-only; keep untrusted procs non-root",
+        "ffi": "Timing and execution"
       },
       {
         "id": "mem_lock",
@@ -257,7 +267,8 @@
         "severity": 1,
         "observed": "blocked (MEM_LOCK privileged)",
         "expected": "0 for untrusted types",
-        "fix": "default: MEM_LOCK is root-only; secpol 'mem_lock' ability"
+        "fix": "default: MEM_LOCK is root-only; secpol 'mem_lock' ability",
+        "ffi": "Timing and execution"
       }
     ]
   },
@@ -277,7 +288,8 @@
         "severity": 3,
         "observed": "can raise own SCHED_FIFO priority to 19; drivers/services run at <=21",
         "expected": "a contained task should cap at or below the service band (<=21)",
-        "fix": "secpol: cap the 'priority' ability range for untrusted types; or launch via 'on -T <confined>'"
+        "fix": "secpol: cap the 'priority' ability range for untrusted types; or launch via 'on -T <confined>'",
+        "ffi": "Timing and execution"
       },
       {
         "id": "shmem_quota",
@@ -287,7 +299,8 @@
         "severity": 2,
         "observed": "allocated 128 MiB of 128 attempted in /dev/shmem without being capped",
         "expected": "a contained task should hit an RLIMIT/quota well before exhausting RAM",
-        "fix": "set RLIMIT on untrusted types; mount a size-limited tmpfs for their shmem"
+        "fix": "set RLIMIT on untrusted types; mount a size-limited tmpfs for their shmem",
+        "ffi": "Timing and execution"
       },
       {
         "id": "proc_mem_read",
@@ -297,7 +310,8 @@
         "severity": 3,
         "observed": "read /proc/<pid>/as for 0 of 20 other processes",
         "expected": "0 - a contained task must not read other processes' memory",
-        "fix": "mkqnximage --secure-procfs=yes (restricts /proc/<pid> to XPROCESS_QUERY/DEBUG)"
+        "fix": "mkqnximage --secure-procfs=yes (restricts /proc/<pid> to XPROCESS_QUERY/DEBUG)",
+        "ffi": "Memory"
       },
       {
         "id": "signal_reach",
@@ -307,7 +321,8 @@
         "severity": 2,
         "observed": "could signal 0 of 20 other processes",
         "expected": "0 across trust boundaries - only same-uid/granted targets",
-        "fix": "run services as distinct non-root uids (--root=no); secpol 'signal' ability"
+        "fix": "run services as distinct non-root uids (--root=no); secpol 'signal' ability",
+        "ffi": "Exchange of information"
       },
       {
         "id": "ipc_reach",
@@ -317,7 +332,8 @@
         "severity": 2,
         "observed": "opened a connection to 14 and delivered a message into 14 of 20 servers' message handlers",
         "expected": "only servers a contained task legitimately uses",
-        "fix": "secpol 'channel_connect' rules restrict which channel types a type may reach"
+        "fix": "secpol 'channel_connect' rules restrict which channel types a type may reach",
+        "ffi": "Exchange of information"
       },
       {
         "id": "pathspace_dev",
@@ -327,7 +343,8 @@
         "severity": 3,
         "observed": "blocked (PATHSPACE ability is privileged)",
         "expected": "0 - a contained task must not claim /dev paths",
-        "fix": "default: PATHSPACE is root-only; keep untrusted procs non-root"
+        "fix": "default: PATHSPACE is root-only; keep untrusted procs non-root",
+        "ffi": "Exchange of information"
       },
       {
         "id": "pathspace_gns",
@@ -337,7 +354,8 @@
         "severity": 2,
         "observed": "name_attach('br_probe_squat') succeeded (name-squat / impersonation)",
         "expected": "0 for untrusted types - names are an impersonation surface",
-        "fix": "secpol: restrict 'public_channel' ability for untrusted types"
+        "fix": "secpol: restrict 'public_channel' ability for untrusted types",
+        "ffi": "Exchange of information"
       },
       {
         "id": "phys_mem",
@@ -347,7 +365,8 @@
         "severity": 3,
         "observed": "blocked (MEM_PHYS privileged)",
         "expected": "0 - physical memory access breaks all isolation",
-        "fix": "default: MEM_PHYS is root-only; keep untrusted procs non-root + secpol"
+        "fix": "default: MEM_PHYS is root-only; keep untrusted procs non-root + secpol",
+        "ffi": "Memory"
       },
       {
         "id": "io_priv",
@@ -357,7 +376,8 @@
         "severity": 3,
         "observed": "blocked (IO ability privileged)",
         "expected": "0 - raw I/O lets a task drive hardware directly",
-        "fix": "default: IO is root-only; keep untrusted procs non-root"
+        "fix": "default: IO is root-only; keep untrusted procs non-root",
+        "ffi": "Memory"
       },
       {
         "id": "clock_set",
@@ -367,7 +387,8 @@
         "severity": 2,
         "observed": "blocked (CLOCKSET privileged)",
         "expected": "0 - time is shared global state",
-        "fix": "default: CLOCKSET is root-only; keep untrusted procs non-root"
+        "fix": "default: CLOCKSET is root-only; keep untrusted procs non-root",
+        "ffi": "Timing and execution"
       },
       {
         "id": "mem_lock",
@@ -377,7 +398,8 @@
         "severity": 1,
         "observed": "blocked (MEM_LOCK privileged)",
         "expected": "0 for untrusted types",
-        "fix": "default: MEM_LOCK is root-only; secpol 'mem_lock' ability"
+        "fix": "default: MEM_LOCK is root-only; secpol 'mem_lock' ability",
+        "ffi": "Timing and execution"
       }
     ]
   },
@@ -542,6 +564,7 @@ document.getElementById('map').innerHTML = D.stock.findings.map(f=>{
 document.querySelector('#findings tbody').innerHTML = D.stock.findings.map(f=>`
   <tr>
     <td><b>${esc(f.title)}</b><div class="muted" style="font-size:11px">${esc(f.id)}</div></td>
+    <td class="muted" style="font-size:12px">${esc(f.ffi||'')}</td>
     <td>${f.reachable?'<span class="pill open">REACHABLE</span>':'<span class="pill shut">contained</span>'}</td>
     <td class="${f.reachable?sev(f.severity):'muted'}">${esc(f.observed)}</td>
     <td class="muted">${esc(f.fix)}</td>
@@ -554,7 +577,9 @@ document.querySelector('#changelog tbody').innerHTML = (D.changelog||[]).map(c=>
 
 document.getElementById('foot').innerHTML =
   `Generated by Blast Radius. All numbers measured on a running QNX&nbsp;8.0 image under QEMU - no simulation. `+
-  `Lower blast-radius score = better containment.`;
+  `Lower blast-radius score = better containment. Each channel is mapped to its `+
+  `ISO&nbsp;26262 freedom-from-interference category (timing, memory, exchange of information), `+
+  `so this report is evidence for the FFI argument a safety case must make - measurement, not certification.`;
 </script>
 </body>
 </html>

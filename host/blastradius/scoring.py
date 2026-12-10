@@ -25,6 +25,33 @@ CATEGORY_LABEL = {
     "privilege": "Privileged operations",
 }
 
+# ISO 26262-6 Annex D / Part 9 §6 names three categories of interference between
+# software elements that a freedom-from-interference (FFI) argument must address.
+# Each Blast Radius channel is mapped to the category it violates, so a finding
+# translates directly into the safety-case language a QNX integrator speaks.
+# (IEC 62304 segregation for medical devices maps onto the same three.)
+FFI_TIMING = "Timing and execution"
+FFI_MEMORY = "Memory"
+FFI_INFO = "Exchange of information"
+
+FFI_CATEGORY = {
+    "priority_ceiling": FFI_TIMING,   # incorrect allocation of execution time / blocking
+    "shmem_quota":      FFI_TIMING,   # resource exhaustion -> denial of execution
+    "mem_lock":         FFI_TIMING,   # pinning RAM -> resource denial
+    "proc_mem_read":    FFI_MEMORY,   # read access to another element's memory
+    "phys_mem":         FFI_MEMORY,   # arbitrary physical memory access
+    "io_priv":          FFI_MEMORY,   # direct hardware access bypasses partitioning
+    "signal_reach":     FFI_INFO,     # asynchronous interruption / masquerade
+    "ipc_reach":        FFI_INFO,     # insertion/masquerade into another element's channel
+    "pathspace_dev":    FFI_INFO,     # masquerade as a device
+    "pathspace_gns":    FFI_INFO,     # masquerade as a service name
+    "clock_set":        FFI_TIMING,   # corrupt the shared time base
+}
+
+
+def ffi_category(finding_id: str) -> str:
+    return FFI_CATEGORY.get(finding_id, "Exchange of information")
+
 
 @dataclass
 class Finding:
