@@ -61,14 +61,22 @@ QNX. The stock→hardened story is the *proof*; the *product* is auditing and
 regression-gating a real image.
 
 ```bash
-# audit any running QNX target in one command (uploads the probe for you)
-python3 -m blastradius scan --host 10.0.0.5 --upload target/probes/br-probe --uid 1000
+# build the probe once with the QNX cross-compiler
+qcc -Vgcc_ntox86_64 -o br-probe target/probes/br_probe.c
+
+# audit any running QNX target in one command (--upload ships the probe for you)
+python3 -m blastradius scan --host 10.0.0.5 --upload ./br-probe --uid 1000
 
 # fail a build if the blast radius is too high, or if a channel re-opened vs a
 # known-good baseline — this is the CI gate
-python3 -m blastradius gate --host 10.0.0.5 --upload target/probes/br-probe \
+python3 -m blastradius gate --host 10.0.0.5 --upload ./br-probe \
         --baseline examples/hardened-baseline.json --fail-over 25
 #   exit 0 = contained · exit 1 = an isolation channel regressed · exit 2 = error
+
+# watch a live system and alert when its isolation posture drifts
+python3 -m blastradius monitor --host 10.0.0.5 --upload ./br-probe \
+        --baseline examples/hardened-baseline.json --interval 60 \
+        --alert-cmd 'curl -X POST "$SLACK_WEBHOOK" -d "drift: $BR_DRIFT"'
 
 # emit SARIF so findings land in your GitHub Security tab / code-scanning dashboard
 python3 -m blastradius sarif scan.json --out blastradius.sarif
@@ -177,8 +185,9 @@ you can reach over SSH and get a blast-radius score in under a minute. `--upload
 ships the probe for you, so it's one command:
 
 ```bash
+qcc -Vgcc_ntox86_64 -o br-probe target/probes/br_probe.c   # build the probe once
 python3 -m blastradius scan --host 10.0.0.5 --port 22 --user root \
-        --upload target/probes/br-probe --uid 1000
+        --upload ./br-probe --uid 1000
 ```
 
 Individual steps:
@@ -221,7 +230,7 @@ is needed** — see [`scripts/qemu-run.sh`](scripts/qemu-run.sh).
 
 ```
 target/probes/     QNX target agents (C): br_probe, br_hog, br_victim
-host/blastradius/  host CLI: scan / score / gate / harden / sarif / report (Python, no deps)
+host/blastradius/  host CLI: scan / score / gate / monitor / sarif / harden / report (Python, no deps)
 host/tests/        unit tests (run: python3 host/tests/test_core.py)
 scripts/           build-image.sh, qemu-run.sh, lib.sh, attack.sh
 images/            generated + hardened secpol policies

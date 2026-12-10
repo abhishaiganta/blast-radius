@@ -2,7 +2,19 @@
 
 A running record of what's built, decided, and still open. Newest at top.
 
-## 2026-12-10 — FFI / ISO 26262 framing + bad-PR demo (in progress)
+## 2026-12-10 — Runtime drift monitor + end-to-end verification (in progress)
+
+- [x] `blastradius monitor`: periodically re-scans a live target, compares to a
+      known-good baseline, and alerts on drift (channel re-opened or score climb).
+      Flags: `--interval`, `--once`, `--max-checks`, `--fail-over`, `--alert-cmd`
+      (gets `BR_DRIFT`/`BR_SCORE`/`BR_HOST` env for webhooks), `--out`. Exit 1 if
+      drift was seen. This is the *runtime* FFI monitor, complementary to the
+      build-time `gate`.
+- [x] Fixed README: `--upload` must point at a *compiled* br-probe; docs now show
+      `qcc -o br-probe …` first (was pointing at the source dir — would not work).
+- [ ] End-to-end live verification of scan/gate/monitor/sarif against a booted VM.
+
+## 2026-12-10 — FFI / ISO 26262 framing + bad-PR demo (DONE)
 
 Positioning the tool for QNX's actual market: safety teams must argue
 **freedom from interference** (ISO 26262-6 Annex D / Part 9 §6; IEC 62304
