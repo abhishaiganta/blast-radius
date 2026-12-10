@@ -11,6 +11,21 @@
 **Target:** QNX SDP 8.0.6, x86-64, QEMU (KVM) — no hardware required
 **License:** Apache-2.0 · **Use it:** audit your own QNX and [gate it in CI](#use-it-on-your-own-system--and-gate-it-in-ci)
 
+### ▶ See it now
+
+- **Live interactive report** (real captured data — toggle Stock/Hardened, replay the attack beat-by-beat): **https://abhishaiganta.github.io/blast-radius/**
+- **Run it yourself in 60 seconds, no QNX needed** — render the real capture that the live report is built from:
+
+  ```bash
+  git clone https://github.com/abhishaiganta/blast-radius && cd blast-radius
+  pip install -e host
+  python -m blastradius report --results report/results.json --out report/index.html
+  python -m blastradius score examples/stock-scan.json   # 33/100 grade C, 4/11 reachable
+  # then open report/index.html in a browser
+  ```
+
+  Everything above runs on the committed, measured JSON — the scan/gate/monitor commands add `--host <your-qnx>` when you point it at a live target.
+
 ---
 
 ## The headline, measured on real QNX (not simulated)

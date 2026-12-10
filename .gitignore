@@ -8,3 +8,7 @@ __pycache__/
 *.pyc
 # local VM working dirs
 qnxhack/
+
+# editable-install metadata
+*.egg-info/
+__pycache__/

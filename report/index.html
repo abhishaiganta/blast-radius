@@ -70,6 +70,22 @@
   .verdict{margin-top:16px;font-size:15px}
   .verdict b{font-family:var(--mono);color:var(--safe)}
 
+  /* interactive controls: view toggle + attack replay */
+  .ctl{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:2px 0 12px}
+  .seg{display:inline-flex;border:1px solid var(--edge);border-radius:4px;overflow:hidden}
+  .seg button{background:transparent;color:var(--dim);border:0;font-family:var(--mono);
+     font-size:11px;padding:6px 13px;cursor:pointer;letter-spacing:.03em;transition:background .15s,color .15s}
+  .seg button+button{border-left:1px solid var(--edge)}
+  .seg button.on{background:var(--panel2);color:var(--ink)}
+  .seg button:hover:not(.on){color:var(--ink)}
+  .play{background:var(--panel2);color:var(--ink);border:1px solid var(--edge);border-radius:4px;
+     font-family:var(--mono);font-size:11px;padding:6px 13px;cursor:pointer;transition:border-color .15s}
+  .play:hover{border-color:var(--safe)}
+  .play[data-run="1"]{border-color:var(--alarm);color:var(--alarm)}
+  .nowread{font-size:11px;color:var(--dim);margin-left:auto;min-width:0}
+  .read{transition:opacity .2s}
+  .read.dim{opacity:.3}
+
   /* radial blast map */
   .radials{display:grid;grid-template-columns:1fr 1fr;gap:16px}
   @media(max-width:720px){.radials{grid-template-columns:1fr}}
@@ -141,6 +157,15 @@
     <div class="scopehead">
       <span id="scope-desc"></span>
       <span>per-beat wake latency &middot; captured on QNX</span>
+    </div>
+    <div class="ctl" id="ctl">
+      <div class="seg" role="group" aria-label="choose view">
+        <button data-v="both" class="on">Compare</button>
+        <button data-v="stock">Stock</button>
+        <button data-v="hardened">Hardened</button>
+      </div>
+      <button class="play" id="play">&#9654; Replay the attack</button>
+      <span class="nowread mono" id="nowread"></span>
     </div>
     <svg class="scope" id="scope" viewBox="0 0 1000 230" preserveAspectRatio="none" aria-label="oscilloscope trace"></svg>
     <div class="reads" id="reads"></div>
@@ -1491,50 +1516,114 @@ document.getElementById('capmeta').innerHTML =
   `QNX <b>${esc(m.qnx||'8.0')}</b> &middot; <b>${esc(m.target||'QEMU x86_64')}</b><br>`+
   `probe uid <b>${esc(m.uid??1000)}</b> &middot; ${esc(m.date||'')}`;
 
-/* ---- scope hero: the control-loop signal, flatlining during the freeze ---- */
+/* ---- interactive scope: real per-beat wake latency, replayable ----
+   Plots the REAL samples the victim recorded on the target
+   (timing.stock_samples / hardened_samples, ms per beat) -- not a drawing.
+   The view toggle emphasises stock vs hardened; "Replay" sweeps a playhead
+   across the genuine capture so you watch the freeze happen in time. */
 const t=D.timing||{};
-// Plots the REAL per-beat wake-latency the victim recorded on the target
-// (timing.stock_samples / hardened_samples, ms per beat) -- not a drawing.
-(function scope(){
-  const el=document.getElementById('scope'), W=1000, H=230, per=t.period_ms||10;
-  const ss=t.stock_samples||[], hs=t.hardened_samples||[];
-  let g='';
+const SS=t.stock_samples||[], HS=t.hardened_samples||[];
+const W=1000, H=230, per=t.period_ms||10;
+const scopeEl=document.getElementById('scope');
+const nowEl=document.getElementById('nowread');
+const playBtn=document.getElementById('play');
+let active='both', raf=null, running=false;
+
+function grid(){let g='';
   for(let i=1;i<10;i++){const x=i*W/10;g+=`<line x1="${x}" y1="0" x2="${x}" y2="${H}" stroke="var(--gridlo)" stroke-width="1"/>`}
   for(let j=1;j<4;j++){const y=j*H/4;g+=`<line x1="0" y1="${y}" x2="${W}" y2="${y}" stroke="var(--gridlo)" stroke-width="1"/>`}
-  if(!ss.length){
-    el.innerHTML=g+`<text x="${W/2}" y="${H/2}" fill="var(--dim)" font-family="var(--mono)" font-size="13" text-anchor="middle">waveform not captured in this run</text>`;
-    return;
-  }
-  const maxY=Math.max(...ss, ...hs, per*2);
-  const yPx=v=> (H-10) - (v/maxY)*(H-28);             // latency up the y-axis
-  const path=arr=>{ if(!arr.length)return''; let p='';
-    arr.forEach((v,i)=>{const x=(i/(arr.length-1||1))*W; p+=(i?' L ':'M ')+x.toFixed(1)+' '+yPx(v).toFixed(1);}); return p; };
-  let mi=0; ss.forEach((v,i)=>{if(v>ss[mi])mi=i;});    // the freeze spike
-  const sx=(mi/(ss.length-1||1))*W, right=sx>W-230;
-  const baseY=yPx(per);
-  el.innerHTML = g +
+  return g;}
+const maxY=Math.max(...SS, ...HS, per*2);
+const yPx=v=> (H-10) - (v/maxY)*(H-28);
+const xPx=(i,arr)=> (i/((arr.length-1)||1))*W;
+const pathOf=arr=>{ if(!arr.length)return''; let p='';
+  arr.forEach((v,i)=>{p+=(i?' L ':'M ')+xPx(i,arr).toFixed(1)+' '+yPx(v).toFixed(1);}); return p; };
+let spikeI=0; SS.forEach((v,i)=>{if(v>SS[spikeI])spikeI=i;});
+const baseY=yPx(per);
+
+function drawScope(){
+  if(!SS.length){
+    scopeEl.innerHTML=grid()+`<text x="${W/2}" y="${H/2}" fill="var(--dim)" font-family="var(--mono)" font-size="13" text-anchor="middle">waveform not captured in this run</text>`;
+    return;}
+  const showS=active!=='hardened', showH=active!=='stock';
+  const emphS=active==='stock', emphH=active==='hardened';
+  const dimS=active==='hardened', dimH=active==='stock';
+  const sx=xPx(spikeI,SS), right=sx>W-230;
+  let svg=grid()+
     `<line x1="0" y1="${baseY}" x2="${W}" y2="${baseY}" stroke="var(--grid)" stroke-width="1" stroke-dasharray="2 5"/>`+
-    `<text x="6" y="${baseY-4}" fill="var(--dim)" font-family="var(--mono)" font-size="9">${per} ms deadline</text>`+
-    `<path id="trH" d="${path(hs)}" fill="none" stroke="var(--safe)" stroke-width="1.8" opacity=".9"/>`+
-    `<path id="trS" d="${path(ss)}" fill="none" stroke="var(--alarm)" stroke-width="1.8"/>`+
+    `<text x="6" y="${baseY-4}" fill="var(--dim)" font-family="var(--mono)" font-size="9">${per} ms deadline</text>`;
+  if(showH) svg+=`<path id="trH" d="${pathOf(HS)}" fill="none" stroke="var(--safe)" stroke-width="${emphH?2.2:1.8}" opacity="${active==='both'?.9:(emphH?1:.16)}"/>`;
+  if(showS) svg+=`<path id="trS" d="${pathOf(SS)}" fill="none" stroke="var(--alarm)" stroke-width="${emphS?2.2:1.8}" opacity="${active==='both'?1:(emphS?1:.16)}"/>`;
+  if(showS && !dimS) svg+=
     `<line x1="${sx}" y1="6" x2="${sx}" y2="${H}" stroke="var(--alarm)" stroke-width="1" stroke-dasharray="3 3" opacity=".45"/>`+
-    `<text x="${right?sx-8:sx+8}" y="20" fill="var(--alarm)" font-family="var(--mono)" font-size="12" font-weight="700" text-anchor="${right?'end':'start'}">${Math.round(ss[mi])} ms spike &mdash; the freeze</text>`+
-    `<text x="6" y="20" fill="var(--safe)" font-family="var(--mono)" font-size="10">hardened: never leaves ~${per} ms</text>`;
-  if(!reduce){['trS','trH'].forEach(id=>{const p=document.getElementById(id);if(!p)return;
-    const L=p.getTotalLength();p.style.strokeDasharray=L;p.style.strokeDashoffset=L;
-    p.animate([{strokeDashoffset:L},{strokeDashoffset:0}],{duration:1500,easing:'cubic-bezier(.2,.7,.2,1)',fill:'forwards'});});}
-})();
+    `<text x="${right?sx-8:sx+8}" y="20" fill="var(--alarm)" font-family="var(--mono)" font-size="12" font-weight="700" text-anchor="${right?'end':'start'}">${Math.round(SS[spikeI])} ms spike &mdash; the freeze</text>`;
+  if(showH && !emphS && active!=='stock') svg+=`<text x="6" y="20" fill="var(--safe)" font-family="var(--mono)" font-size="10">hardened: never leaves ~${per} ms</text>`;
+  svg+=`<line id="ph" x1="0" y1="0" x2="0" y2="${H}" stroke="var(--ink)" stroke-width="1.2" opacity="0"/>`;
+  scopeEl.innerHTML=svg;
+}
+
+function setReadsEmphasis(){
+  const rs=document.getElementById('readS'), rh=document.getElementById('readH');
+  if(!rs||!rh)return;
+  rs.classList.toggle('dim', active==='hardened');
+  rh.classList.toggle('dim', active==='stock');
+}
+
+function stopReplay(){ running=false; if(raf)cancelAnimationFrame(raf); playBtn.dataset.run='0';
+  playBtn.innerHTML='&#9654; Replay the attack'; const ph=document.getElementById('ph'); if(ph)ph.setAttribute('opacity','0'); }
+
+function replay(){
+  drawScope();
+  if(reduce){ nowEl.textContent='motion reduced · full capture shown'; return; }
+  const arr = active==='hardened'?HS:SS;      // compare/stock replay the attack trace
+  if(!arr.length)return;
+  const trId = active==='hardened'?'trH':'trS';
+  const tr=document.getElementById(trId), ph=document.getElementById('ph');
+  if(!tr)return;
+  const L=tr.getTotalLength(); tr.style.strokeDasharray=L; tr.style.strokeDashoffset=L;
+  running=true; playBtn.dataset.run='1'; playBtn.innerHTML='&#9632; Stop';
+  const dur=4200, t0=performance.now();
+  const frame=tm=>{ if(!running)return;
+    const k=Math.min(1,(tm-t0)/dur);
+    tr.style.strokeDashoffset=L*(1-k);
+    const x=k*W; ph.setAttribute('x1',x); ph.setAttribute('x2',x); ph.setAttribute('opacity', k<1?.55:0);
+    const idx=Math.min(arr.length-1,Math.round(k*(arr.length-1))), v=arr[idx]||0;
+    nowEl.textContent=`beat ${idx+1}/${arr.length} · ${v.toFixed(1)} ms`;
+    nowEl.style.color = v>per*3 ? 'var(--alarm)' : 'var(--ink)';
+    ph.setAttribute('stroke', v>per*3?'var(--alarm)':'var(--ink)');
+    if(k<1){ raf=requestAnimationFrame(frame); }
+    else{ const worst=active==='hardened'?t.hardened_worst_ms:t.stock_worst_ms;
+      nowEl.textContent=`worst ${(worst??0).toFixed(1)} ms over ${arr.length} beats`;
+      nowEl.style.color='var(--dim)'; stopReplay(); }
+  };
+  raf=requestAnimationFrame(frame);
+}
+
+function setActive(v){ active=v; stopReplay();
+  document.querySelectorAll('.seg button').forEach(b=>b.classList.toggle('on', b.dataset.v===v));
+  drawScope(); setReadsEmphasis(); nowEl.style.color='var(--dim)';
+  nowEl.textContent = v==='both'?'both captures · red = stock, green = hardened'
+                    : v==='stock'?'stock · press Replay to watch the freeze'
+                    : 'hardened · press Replay — stays flat';
+}
+
+document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>setActive(b.dataset.v)));
+playBtn.addEventListener('click',()=> running?stopReplay():replay());
+
 document.getElementById('scope-desc').textContent =
   `Real per-beat wake latency measured on the target. An unprivileged process (uid ${m.uid??1000}) grabs the highest priority it can and spins on every CPU.`;
 document.getElementById('reads').innerHTML = (t.stock_worst_ms!=null)?
-  `<div class="read bad"><div class="k">STOCK &middot; WORST STALL</div>
+  `<div class="read bad" id="readS"><div class="k">STOCK &middot; WORST STALL</div>
      <div class="v"><span id="rvS">${t.stock_worst_ms.toFixed(0)}</span><span style="font-size:16px"> ms</span></div>
      <div class="sub">${t.stock_missed??'?'} deadline(s) missed</div></div>
-   <div class="read good"><div class="k">HARDENED &middot; procnto -P ${t.priority_cap??20}</div>
+   <div class="read good" id="readH"><div class="k">HARDENED &middot; procnto -P ${t.priority_cap??20}</div>
      <div class="v"><span id="rvH">${(t.hardened_worst_ms??0).toFixed(1)}</span><span style="font-size:16px"> ms</span></div>
      <div class="sub">hog denied FIFO 63 &middot; residual is QEMU host jitter</div></div>`
   :`<div class="read">timing capture not run</div>`;
-// one authentic motion: the readings count up, like an instrument settling
+
+// initial draw + one authentic settling motion on the big readings
+drawScope();
+setActive('both');
 if(!reduce && t.stock_worst_ms!=null){
   const countUp=(id,to,dp)=>{const el=document.getElementById(id);if(!el)return;
     const t0=performance.now(),dur=1300;
@@ -1549,7 +1638,8 @@ if(t.stock_worst_ms!=null){
   document.getElementById('verdict').innerHTML =
     `A safety loop frozen for over three seconds by a process with no privileges &mdash; `+
     `shut down to <b>${t.hardened_worst_ms.toFixed(1)} ms</b> by one documented QNX knob. `+
-    `<b>${ratio}&times;</b> less worst-case stall.`;
+    `<b>${ratio}&times;</b> less worst-case stall. `+
+    `<span style="color:var(--dim)">Use <b style="color:var(--ink);font-family:var(--mono)">Replay</b> above to watch it happen beat by beat.</span>`;
 }
 
 /* ---- radial blast-radius diagrams: stock vs hardened ---- */
