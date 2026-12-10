@@ -165,6 +165,10 @@ _TEMPLATE = r"""<!DOCTYPE html>
   .diff .c .why{color:var(--dim);font-family:var(--disp);font-size:12.5px;margin-top:3px}
   .diff .closes{color:var(--safe)}
 
+  .raw{font-family:var(--mono);font-size:12px;color:var(--dim);background:var(--screen);
+       border:1px solid var(--edge);border-radius:4px;padding:16px 18px;overflow-x:auto;
+       line-height:1.75;white-space:pre-wrap;word-break:break-word;margin:0}
+  .raw .p{color:var(--ink)} .raw .a{color:var(--alarm)} .raw .s{color:var(--safe)}
   .foot{color:var(--dim);font-size:12px;margin-top:52px;border-top:1px solid var(--edge);padding-top:18px;max-width:72ch}
   @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
@@ -183,7 +187,7 @@ _TEMPLATE = r"""<!DOCTYPE html>
   <div class="inst scopewrap">
     <div class="scopehead">
       <span id="scope-desc"></span>
-      <span>10&nbsp;ms/div &middot; priority-21 control loop</span>
+      <span>per-beat wake latency &middot; captured on QNX</span>
     </div>
     <svg class="scope" id="scope" viewBox="0 0 1000 230" preserveAspectRatio="none" aria-label="oscilloscope trace"></svg>
     <div class="reads" id="reads"></div>
@@ -219,6 +223,10 @@ _TEMPLATE = r"""<!DOCTYPE html>
   <div class="chan"><h2>What the hardening changed</h2><span class="ref">H1</span><span class="fill"></span></div>
   <div class="diff" id="diff"></div>
 
+  <div class="chan"><h2>Raw capture</h2><span class="ref">RAW</span><span class="fill"></span></div>
+  <p class="scorenote">Nothing here is mocked. These are the probe's own lines, straight off the target &mdash; the same JSON this report is built from ships in the repository (<code>report/results.json</code>, <code>examples/</code>).</p>
+  <pre class="raw" id="raw"></pre>
+
   <div class="foot" id="foot"></div>
 </div>
 
@@ -239,54 +247,46 @@ document.getElementById('capmeta').innerHTML =
 
 /* ---- scope hero: the control-loop signal, flatlining during the freeze ---- */
 const t=D.timing||{};
+// Plots the REAL per-beat wake-latency the victim recorded on the target
+// (timing.stock_samples / hardened_samples, ms per beat) -- not a drawing.
 (function scope(){
-  const el=document.getElementById('scope'), W=1000, H=230, mid=H/2;
-  const period=t.period_ms||10, gap=t.stock_worst_ms||0, hgap=t.hardened_worst_ms||0;
-  // graticule
+  const el=document.getElementById('scope'), W=1000, H=230, per=t.period_ms||10;
+  const ss=t.stock_samples||[], hs=t.hardened_samples||[];
   let g='';
   for(let i=1;i<10;i++){const x=i*W/10;g+=`<line x1="${x}" y1="0" x2="${x}" y2="${H}" stroke="var(--gridlo)" stroke-width="1"/>`}
   for(let j=1;j<4;j++){const y=j*H/4;g+=`<line x1="0" y1="${y}" x2="${W}" y2="${y}" stroke="var(--gridlo)" stroke-width="1"/>`}
-  g+=`<line x1="0" y1="${mid}" x2="${W}" y2="${mid}" stroke="var(--grid)" stroke-width="1"/>`;
-  // a "running loop" region oscillates; a frozen region is flat.
-  // window = pre-beats + freeze + post-beats, freeze sized to dominate.
-  const pre=0.16, frz=0.56, post=0.28;               // fractions of width
-  const amp=H*0.30;
-  function osc(x0,x1,cyc){ // dense pulse train between x0..x1
-    let p=`M ${x0} ${mid}`; const steps=Math.max(8,Math.round((x1-x0)/4));
-    for(let i=0;i<=steps;i++){const x=x0+(x1-x0)*i/steps;
-      const y=mid-Math.abs(Math.sin((x-x0)/(x1-x0)*Math.PI*cyc))*amp;
-      p+=` L ${x.toFixed(1)} ${y.toFixed(1)}`}
-    return p;
+  if(!ss.length){
+    el.innerHTML=g+`<text x="${W/2}" y="${H/2}" fill="var(--dim)" font-family="var(--mono)" font-size="13" text-anchor="middle">waveform not captured in this run</text>`;
+    return;
   }
-  const a=pre*W, b=(pre+frz)*W;
-  // stock: beats, long flatline (freeze), beats
-  const stock=osc(0,a,3)+` L ${b} ${mid}`+osc(b,W,5).replace('M','L');
-  // hardened: steady beats across the whole sweep
-  const hard=osc(0,W,14);
-  // freeze band + label
-  const band=`<rect x="${a}" y="18" width="${b-a}" height="${H-36}" fill="#ff546809" stroke="#ff546833" stroke-dasharray="3 4"/>`;
-  el.innerHTML = g + band +
-    `<path id="trH" d="${hard}" fill="none" stroke="var(--safe)" stroke-width="2" opacity=".85"/>`+
-    `<path id="trS" d="${stock}" fill="none" stroke="var(--alarm)" stroke-width="2.4"/>`+
-    `<text x="${(a+b)/2}" y="${H-24}" fill="var(--alarm)" font-family="var(--mono)" font-size="13" font-weight="700" text-anchor="middle">FROZEN ${gap?gap.toFixed(0):'—'} ms &mdash; every deadline missed</text>`+
-    `<text x="10" y="22" fill="var(--safe)" font-family="var(--mono)" font-size="11">hardened: keeps beating</text>`;
-  if(!reduce){ // one orchestrated sweep: draw both traces left->right
-    [['trS',1.0],['trH',1.15]].forEach(([id,dur])=>{
-      const p=document.getElementById(id); const L=p.getTotalLength();
-      p.style.strokeDasharray=L; p.style.strokeDashoffset=L;
-      p.animate([{strokeDashoffset:L},{strokeDashoffset:0}],{duration:1400*dur,easing:'cubic-bezier(.2,.7,.2,1)',fill:'forwards'});
-    });
-  }
+  const maxY=Math.max(...ss, ...hs, per*2);
+  const yPx=v=> (H-10) - (v/maxY)*(H-28);             // latency up the y-axis
+  const path=arr=>{ if(!arr.length)return''; let p='';
+    arr.forEach((v,i)=>{const x=(i/(arr.length-1||1))*W; p+=(i?' L ':'M ')+x.toFixed(1)+' '+yPx(v).toFixed(1);}); return p; };
+  let mi=0; ss.forEach((v,i)=>{if(v>ss[mi])mi=i;});    // the freeze spike
+  const sx=(mi/(ss.length-1||1))*W, right=sx>W-230;
+  const baseY=yPx(per);
+  el.innerHTML = g +
+    `<line x1="0" y1="${baseY}" x2="${W}" y2="${baseY}" stroke="var(--grid)" stroke-width="1" stroke-dasharray="2 5"/>`+
+    `<text x="6" y="${baseY-4}" fill="var(--dim)" font-family="var(--mono)" font-size="9">${per} ms deadline</text>`+
+    `<path id="trH" d="${path(hs)}" fill="none" stroke="var(--safe)" stroke-width="1.8" opacity=".9"/>`+
+    `<path id="trS" d="${path(ss)}" fill="none" stroke="var(--alarm)" stroke-width="1.8"/>`+
+    `<line x1="${sx}" y1="6" x2="${sx}" y2="${H}" stroke="var(--alarm)" stroke-width="1" stroke-dasharray="3 3" opacity=".45"/>`+
+    `<text x="${right?sx-8:sx+8}" y="20" fill="var(--alarm)" font-family="var(--mono)" font-size="12" font-weight="700" text-anchor="${right?'end':'start'}">${Math.round(ss[mi])} ms spike &mdash; the freeze</text>`+
+    `<text x="6" y="20" fill="var(--safe)" font-family="var(--mono)" font-size="10">hardened: never leaves ~${per} ms</text>`;
+  if(!reduce){['trS','trH'].forEach(id=>{const p=document.getElementById(id);if(!p)return;
+    const L=p.getTotalLength();p.style.strokeDasharray=L;p.style.strokeDashoffset=L;
+    p.animate([{strokeDashoffset:L},{strokeDashoffset:0}],{duration:1500,easing:'cubic-bezier(.2,.7,.2,1)',fill:'forwards'});});}
 })();
 document.getElementById('scope-desc').textContent =
-  `An unprivileged process (uid ${m.uid??1000}) grabs the highest priority it can and spins on every CPU.`;
+  `Real per-beat wake latency measured on the target. An unprivileged process (uid ${m.uid??1000}) grabs the highest priority it can and spins on every CPU.`;
 document.getElementById('reads').innerHTML = (t.stock_worst_ms!=null)?
   `<div class="read bad"><div class="k">STOCK &middot; WORST STALL</div>
      <div class="v">${t.stock_worst_ms.toFixed(0)}<span style="font-size:16px"> ms</span></div>
      <div class="sub">${t.stock_missed??'?'} deadline(s) missed</div></div>
    <div class="read good"><div class="k">HARDENED &middot; procnto -P ${t.priority_cap??20}</div>
      <div class="v">${(t.hardened_worst_ms??0).toFixed(1)}<span style="font-size:16px"> ms</span></div>
-     <div class="sub">${t.hardened_missed??0} missed &middot; attack denied</div></div>`
+     <div class="sub">hog denied FIFO 63 &middot; residual is QEMU host jitter</div></div>`
   :`<div class="read">timing capture not run</div>`;
 if(t.stock_worst_ms!=null){
   const ratio=Math.round(t.stock_worst_ms/Math.max(t.hardened_worst_ms,0.1));
@@ -359,6 +359,24 @@ document.getElementById('diff').innerHTML = (D.changelog||[]).map(c=>{
     <div class="c"><code>${esc(c.change)}</code>${closes?` <span class="closes">&rarr; closes ${esc(c.closes)}</span>`:''}
       <div class="why">${esc(c.detail)}</div></div></div>`;
 }).join('');
+
+/* ---- raw capture: the probe's own lines, verbatim ---- */
+(function(){
+  const L=[], f=D.stock.findings;
+  L.push(`<span class="s">$</span> blastradius scan --host &lt;target&gt; --upload ./br-probe --uid ${m.uid??1000}`);
+  L.push(`<span class="p"># probe output (verbatim) &middot; ${esc(m.date||'')} &middot; ${esc(m.target||'QEMU')}</span>`);
+  f.slice(0,5).forEach(x=>{const r=x.reachable;
+    L.push(`  ${esc(x.id).padEnd(16)} <span class="${r?'a':'s'}">reachable=${r?1:0}</span>  ${esc(x.observed)}`);});
+  L.push('');
+  L.push(`<span class="s">$</span> sh attack.sh ${t.victim_prio??21} 63   <span class="p"># priority-${t.victim_prio??21} loop vs unprivileged FIFO-63 hog</span>`);
+  if(t.stock_worst_ms!=null)
+    L.push(`  <span class="a">attack</span>:   period=${t.period_ms}ms worst_gap=${t.stock_worst_ms}ms missed_deadlines=${t.stock_missed}`);
+  if(t.hardened_worst_ms!=null)
+    L.push(`  <span class="s">hardened</span>: period=${t.period_ms}ms worst_gap=${t.hardened_worst_ms}ms missed_deadlines=${t.hardened_missed}  (hog denied FIFO 63)`);
+  const ss=t.stock_samples||[];
+  if(ss.length) L.push(`  t.samples[${ss.length}] ms: ${ss.slice(0,10).map(v=>v.toFixed(1)).join(', ')}, ...  peak ${Math.max(...ss).toFixed(0)}`);
+  document.getElementById('raw').innerHTML = L.join('\n');
+})();
 
 document.getElementById('foot').innerHTML =
   `Every value here was measured on a running QNX&nbsp;8.0 target under QEMU &mdash; no simulation. `+

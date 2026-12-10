@@ -24,6 +24,8 @@ def main():
     ap.add_argument("--hardened-scan", required=True)
     ap.add_argument("--stock-timing", default="")
     ap.add_argument("--hardened-timing", default="")
+    ap.add_argument("--stock-samples", default=None)
+    ap.add_argument("--hardened-samples", default=None)
     ap.add_argument("--flags", default=None)
     ap.add_argument("--cap", type=int, default=20)
     ap.add_argument("--out", required=True)
@@ -32,6 +34,28 @@ def main():
     stock = json.loads(Path(a.stock_scan).read_text())
     hard = json.loads(Path(a.hardened_scan).read_text())
     st, ht = parse_timing(a.stock_timing), parse_timing(a.hardened_timing)
+
+    def samples(path):
+        if not path or not Path(path).exists():
+            return []
+        txt = Path(path).read_text().strip()
+        out = []
+        for tok in txt.split(","):
+            tok = tok.strip()
+            if tok:
+                try:
+                    out.append(round(float(tok), 2))
+                except ValueError:
+                    pass
+        # cap the series so results.json stays small; keep the shape + the spike
+        if len(out) > 600:
+            step = len(out) / 600.0
+            kept = [out[int(i * step)] for i in range(600)]
+            mx = max(out)
+            if mx not in kept:                 # never drop the freeze spike
+                kept[kept.index(max(kept))] = mx
+            out = kept
+        return out
     changelog = []
     if a.flags and Path(a.flags).exists():
         changelog = json.loads(Path(a.flags).read_text()).get("changelog", [])
@@ -52,6 +76,8 @@ def main():
             "stock_missed": st.get("missed"),
             "hardened_worst_ms": ht.get("worst_ms"),
             "hardened_missed": ht.get("missed"),
+            "stock_samples": samples(a.stock_samples),
+            "hardened_samples": samples(a.hardened_samples),
         },
         "changelog": changelog,
     }

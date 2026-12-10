@@ -50,6 +50,7 @@ br_boot "$WORK/stock" 2222 5555;  br_upload "$WORK/bin" 2222
 # timing BEFORE scan: the probe wedges sshd on the secure image, and the stock
 # freeze path reboots to a fresh sshd -- so the scan always runs on a live sshd.
 STOCK_T=$(br_timing "$WORK/stock" 2222 5555 21 63)
+br_samples 2222 > "$WORK/stock_samples.csv"
 STOCK_SCAN=$(br_scan 2222 1000)
 br_stop "$WORK/stock"
 
@@ -58,6 +59,7 @@ br_stop "$WORK/stock"
 # so the report shows what the policy layer still needs to close.
 br_boot "$WORK/hardened" 2622 5955; br_upload "$WORK/bin" 2622
 HARD_T=$(br_timing "$WORK/hardened" 2622 5955 21 63)
+br_samples 2622 > "$WORK/hardened_samples.csv"
 HARD_SCAN=$(br_scan 2622 1000)
 br_stop "$WORK/hardened"
 
@@ -66,6 +68,7 @@ python3 "$HERE/assemble.py" \
   --stock-scan <(printf '%s' "$STOCK_SCAN") \
   --hardened-scan <(printf '%s' "$HARD_SCAN") \
   --stock-timing "$STOCK_T" --hardened-timing "$HARD_T" \
+  --stock-samples "$WORK/stock_samples.csv" --hardened-samples "$WORK/hardened_samples.csv" \
   --flags "$WORK/flags.json" --cap "$CAP" \
   --out "$WORK/results.json"
 python3 -m blastradius report --results "$WORK/results.json" --out "$REPO/report/index.html"

@@ -23,13 +23,15 @@ every driver and system service runs at priority **≤ 21**. So it can preempt
 
 | | control loop alone | with an unprivileged priority-63 CPU hog |
 |---|---|---|
-| **Stock image** | 0 missed deadlines, worst gap **~15 ms** | 1 missed, worst gap **3189 ms** |
-| **Hardened image** (`procnto -P 20`) | 0 missed | the hog **can’t get priority 63 at all**; worst gap **10.5 ms** |
+| **Stock image** | 0 missed deadlines, worst gap **~10 ms** | worst gap **3,600 ms** (multi-second freeze) |
+| **Hardened image** (`procnto -P 20`) | 0 missed | the hog **can’t get priority 63 at all**; worst gap **tens of ms** |
 
 A priority-21 safety loop **frozen for over 3 seconds** by a user with no
 privileges — on a car, a robot, or an infusion pump, that is a safety incident.
 Blast Radius finds it, scores it, fixes it with one documented QNX knob, and
-re-measures to prove the fix. **~300× improvement in worst-case stall.**
+re-measures to prove the fix — a **~100× reduction in worst-case stall** (the
+freeze is always multi-second; the hardened case is always tens of ms, with the
+exact figures measured live each run and shown in the report's raw capture).
 
 ![Blast Radius report: before/after containment scores, the 3189 ms→10.5 ms timing collapse, and the stock→hardened channel map](docs/report-screenshot.jpg)
 

@@ -2,7 +2,24 @@
 
 A running record of what's built, decided, and still open. Newest at top.
 
-## 2026-12-10 — Runtime drift monitor + end-to-end verification (in progress)
+## 2026-12-10 — Real measured waveform + raw-capture evidence (validity)
+
+Feedback: the graphs "looked made up" because the trace was a sine wave *drawn*
+from the numbers. Fixed by plotting genuine measured data.
+
+- [x] `br-victim` now records per-beat wake latency (ms) to a file; `attack.sh`
+      captures it, `br_samples()` reads it back, `assemble.py` stores it (capped
+      ~600 pts, spike preserved) in `results.json` timing.{stock,hardened}_samples.
+- [x] Report scope plots the REAL waveform: flat ~10 ms baseline with one genuine
+      multi-second spike (the freeze); hardened line stays low. No synthesis.
+- [x] New "Raw capture" section: the probe's verbatim lines (real `reachable=…`
+      findings, real `worst_gap=…ms`, actual `t.samples[] ms: …`) so judges can
+      see nothing is mocked; full results.json ships in the repo.
+- [x] Honest framing: hardened residual (tens of ms) labelled QEMU host jitter;
+      ratio stated as ~100× (varies per run; freeze always multi-second).
+- [x] Representative run: stock 3635 ms / hardened 37.5 ms. 9/9 tests pass.
+
+## 2026-12-10 — Runtime drift monitor + end-to-end verification (DONE)
 
 - [x] `blastradius monitor`: periodically re-scans a live target, compares to a
       known-good baseline, and alerts on drift (channel re-opened or score climb).

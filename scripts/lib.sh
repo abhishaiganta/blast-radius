@@ -39,6 +39,13 @@ br_scan() {  # sshport uid
   ssh $SSHO -p "$1" root@127.0.0.1 "/data/home/qnxuser/br-probe --uid $2" 2>/dev/null
 }
 
+# echo the per-beat latency waveform the victim recorded (comma-separated ms).
+# Call AFTER br_timing (the VM is up again) and BEFORE br_stop.
+br_samples() {  # sshport
+  ssh $SSHO -o ConnectTimeout=6 -p "$1" root@127.0.0.1 \
+    'cat /data/home/qnxuser/t.samples 2>/dev/null' 2>/dev/null
+}
+
 # run the timing attack, echo the victim's result line for the under-attack run.
 #
 # The stock freeze is strong enough to starve the guest sshd itself -- any SSH

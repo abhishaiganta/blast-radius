@@ -12,8 +12,9 @@
 # apply in a non-interactive ssh command shell.
 trap '' HUP
 cd /data/home/qnxuser || exit 1
-rm -f t.out t.done
-./br-victim "$1" 10 7 attack > t.out 2>&1 &
+rm -f t.out t.done t.samples
+# t.samples = the real per-beat wake-gap waveform the report plots
+./br-victim "$1" 10 7 attack t.samples > t.out 2>&1 &
 V=$!
 sleep 2
 ./br-hog 1000 "$2" 4 >/dev/null 2>&1 &
