@@ -2,6 +2,30 @@
 
 A running record of what's built, decided, and still open. Newest at top.
 
+## 2026-12-10 — Interactive report + live hosting + install fix (stand-out pass)
+
+Making it instantly tryable by a judge and more alive, without faking anything.
+
+- [x] **Interactive report.** The scope hero now has a Compare / Stock / Hardened
+      view toggle and a "Replay the attack" control that sweeps a playhead across
+      the REAL captured samples beat-by-beat (live "beat N/337 · X ms" readout,
+      alarm colour when latency blows past 3× the deadline). Both endpoints are
+      measured, so the interactivity is honest — no interpolated states. Respects
+      prefers-reduced-motion (shows the full static trace instead).
+- [x] **Live hosted report** via `.github/workflows/pages.yml`: GitHub Pages
+      rebuilds the report from `report/results.json` with the same CLI and
+      publishes it, so the URL is reproducible proof. Enabled Pages (workflow
+      build). Live: https://abhishaiganta.github.io/blast-radius/ (results.json
+      served next to it for verification). "See it live" — real data, zero setup.
+- [x] **Fixed `pip install -e host`** — it had NEVER worked (`readme="../README.md"`
+      points outside the package dir; setuptools refuses it). CI used PYTHONPATH so
+      it was never hit, but a judge cloning the repo would hit it immediately.
+      Removed the readme field; verified `pip install -e host` + `python -m
+      blastradius …` works from a clean clone.
+- [x] **README "See it now"** block at the top: live link + a verified 60-second,
+      no-QNX quickstart (render the real capture, score a shipped example).
+- [x] Stopped tracking `*.egg-info/` (added to .gitignore). CI + Pages both green.
+
 ## 2026-12-10 — Real measured waveform + raw-capture evidence (validity)
 
 Feedback: the graphs "looked made up" because the trace was a sine wave *drawn*
