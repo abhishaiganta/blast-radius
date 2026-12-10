@@ -124,10 +124,13 @@ the keys to the scheduler.
 
 ## What's next
 
+- **Adaptive Partitioning (APS)** — measure QNX's CPU-budget FFI lever: a hog in a
+  budget-limited partition should be contained even when `-P` can't stop it. (Needs
+  an APS-enabled image; see `docs/freedom-from-interference.md`.)
 - Launch the probe under a confined secpol type to close the IPC/namespace
-  channels in the *measured* numbers (not just the documented policy).
-- Read live service priorities from the target instead of the documented band.
-- aarch64 targets; a CI harness; export findings as SARIF for dashboards.
+  channels in the *measured* score (not just the documented policy).
+- More interference channels (fd/thread exhaustion, message-queue flooding) and
+  aarch64 targets.
 
 ## Built with
 

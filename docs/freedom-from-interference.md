@@ -54,6 +54,32 @@ Blast Radius probes is mapped to the one it violates:
    timing or memory interference path fails the build. SARIF output lands the same
    findings in your security/compliance dashboard.
 
+## Roadmap: Adaptive Partitioning (APS) — the CPU-time lever
+
+QNX's full FFI toolkit has four levers, and Blast Radius measures three of them
+today:
+
+| Interference | QNX mechanism | Measured today? |
+|---|---|---|
+| Priority starvation | `procnto -P` priority ceiling | ✅ yes (the ~300× result) |
+| Memory | MMU isolation, `--secure-procfs`, `MEM_PHYS`/`IO` abilities | ✅ yes |
+| Information exchange | secpol `channel_connect` / `public_channel` | ✅ yes |
+| **CPU-time budget** | **Adaptive Partitioning Scheduler (APS)** | 🔜 roadmap |
+
+**APS** is QNX's mechanism for guaranteeing each software element a minimum share
+of CPU under contention: partitions get budgets (e.g. 70/20/10 %), and a runaway
+thread is throttled to its partition's budget so it cannot starve another
+partition — even at equal priority. It's complementary to the priority ceiling:
+`-P` stops an element from *preempting* above the service band; APS stops an
+element from *consuming* another partition's time budget.
+
+The natural extension of Blast Radius: on an APS-enabled image, launch the hog in
+a budget-limited partition and the victim in another, and measure that the hog is
+contained to its budget while the victim keeps its deadlines — a second,
+independent FFI-timing proof. (APS is not present in the stock `mkqnximage` build
+— `on -X` reports "no extended scheduler installed" — so this needs an
+APS-enabled image, which is why it's roadmap and not in the measured result.)
+
 ## Honest scope
 
 Blast Radius is **measurement and evidence**, not certification. It strengthens

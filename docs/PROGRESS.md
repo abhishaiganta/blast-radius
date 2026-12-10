@@ -14,10 +14,18 @@ segregation). Made the output speak that language.
       output as safety-case evidence + honest "measurement not certification".
 - [x] Report shows an "ISO 26262 FFI" column; footer frames it as FFI evidence.
 - [x] SARIF rules carry `ffiCategory` + iso26262 tags.
-- [ ] Bad-PR demo: CI gates `examples/candidate-scan.json` vs the hardened
-      baseline; a demo PR swaps the candidate to a regressed scan so CI goes red
-      with the exact re-opened channel. (candidate-scan.json committed = good.)
-- [ ] Explore QNX Adaptive Partitioning (APS) as a second FFI containment lever.
+- [x] Bad-PR demo: CI gates `examples/candidate-scan.json` vs the hardened
+      baseline. **PR #1** (`demo/isolation-regression`) swaps the candidate to the
+      regressed stock scan → CI goes **red** on the gate step naming
+      `priority_ceiling`; master stays green. Left open as a permanent demo.
+      https://github.com/abhishaiganta/blast-radius/pull/1
+- [x] Explored QNX Adaptive Partitioning (APS): **not present in the stock
+      `mkqnximage` build** (no `aps` util; `on -X` → "no extended scheduler
+      installed"; APS is historically a separately-licensed component). Enabling it
+      is a large/uncertain build effort — not worth rabbit-holing pre-deadline.
+      Documented accurately as the flagship roadmap lever in
+      `docs/freedom-from-interference.md` (the FFI four-lever table) so the project
+      shows awareness of QNX's full FFI toolkit without overclaiming.
 
 ## 2026-12-10 — CI gate + "audit your own QNX" reframe (DONE)
 
