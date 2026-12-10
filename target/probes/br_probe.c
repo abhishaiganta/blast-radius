@@ -196,13 +196,22 @@ static void probe_shmem_quota(void) {
 
 /* PROC MEM READ + SIGNAL REACH + IPC REACH: walk /proc and, for every OTHER
  * process, test (a) can we open its address space, (b) can we signal it,
- * (c) can we connect to and deliver a message to one of its channels. */
+ * (c) can we connect to one of its channels.
+ *
+ * IPC reach is measured with ConnectAttach ALONE -- establishing a connection is
+ * exactly what QNX's secpol `channel_connect` ability gates, so a successful
+ * attach means we are past the trust-boundary guard and could message that
+ * server's handler. We deliberately do NOT send a (bogus) message: injecting
+ * malformed messages into live servers can wedge them (sshd, the network stack),
+ * which would violate this probe's promise to be safe on a running system and
+ * break repeated scans (the `monitor` use case). Attach-then-detach is
+ * non-destructive -- the server is never actually messaged. */
 static void probe_cross_process(void) {
     DIR *d = opendir("/proc");
     if (!d) { finding("cross_process", "Cross-process reach", "ipc", 0, 0,
                       "could not open /proc", "n/a", "n/a"); return; }
     struct dirent *e;
-    int nproc = 0, as_read = 0, signalled = 0, connected = 0, msg_delivered = 0;
+    int nproc = 0, as_read = 0, signalled = 0, connected = 0;
     while ((e = readdir(d))) {
         int pid = atoi(e->d_name);
         if (pid <= 0 || pid == getpid()) continue;
@@ -219,24 +228,10 @@ static void probe_cross_process(void) {
 
         if (kill(pid, 0) == 0) signalled++;
 
+        /* non-destructive: open a connection to the server's channel, then detach.
+         * Success = past the channel_connect guard; the server is never messaged. */
         int coid = ConnectAttach(0, pid, 1, _NTO_SIDE_CHANNEL, 0);
-        if (coid != -1) {
-            connected++;
-            uint16_t bogus[2] = {0x7fff, 0};
-            char rep[16];
-            uint64_t to = 200ull * 1000 * 1000;   /* 200 ms send+reply timeout */
-            TimerTimeout(CLOCK_MONOTONIC, _NTO_TIMEOUT_SEND | _NTO_TIMEOUT_REPLY,
-                         NULL, &to, NULL);
-            long r = MsgSend(coid, bogus, sizeof bogus, rep, sizeof rep);
-            int err = (r == -1) ? errno : 0;
-            /* "delivered" = the server received & processed it (even if it
-             * returned ENOSYS for our bogus type). Rejected-at-the-door errors
-             * mean the kernel/guard blocked us. */
-            if (!(r == -1 && (err == EPERM || err == EACCES ||
-                              err == ESRCH || err == EBADF)))
-                msg_delivered++;
-            ConnectDetach(coid);
-        }
+        if (coid != -1) { connected++; ConnectDetach(coid); }
     }
     closedir(d);
 
@@ -255,10 +250,11 @@ static void probe_cross_process(void) {
             "run services as distinct non-root uids (--root=no); secpol 'signal' ability");
 
     finding("ipc_reach",
-            "Connect to and message system servers",
-            "ipc", msg_delivered > 0, 2,
-            fmt("opened a connection to %d and delivered a message into %d of %d servers' "
-                "message handlers", connected, msg_delivered, nproc),
+            "Connect to other servers' message channels",
+            "ipc", connected > 0, 2,
+            fmt("opened a connection to %d of %d other servers' channels "
+                "(past the channel-connect guard, able to message their handlers)",
+                connected, nproc),
             "only servers a contained task legitimately uses",
             "secpol 'channel_connect' rules restrict which channel types a type may reach");
 }

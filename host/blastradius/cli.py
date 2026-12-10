@@ -148,10 +148,21 @@ def cmd_monitor(a) -> int:
         while True:
             checks += 1
             ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            try:
-                scan = t.probe(remote_probe=a.probe, uid=(None if a.uid < 0 else a.uid))
-            except Exception as e:
-                print(f"[{ts}] scan error: {e}", file=sys.stderr)
+            # Retry transient failures (a QNX sshd/slirp hiccup under rapid
+            # connections) so they don't register as noise. A genuinely down
+            # target still errors out after the retries.
+            scan, last_err = None, None
+            for attempt in range(3):
+                try:
+                    scan = t.probe(remote_probe=a.probe, uid=(None if a.uid < 0 else a.uid),
+                                   timeout=20)
+                    break
+                except Exception as e:
+                    last_err = e
+                    if attempt < 2:
+                        time.sleep(3)
+            if scan is None:
+                print(f"[{ts}] scan error (after retries): {last_err}", file=sys.stderr)
                 if a.once or (a.max_checks and checks >= a.max_checks):
                     break
                 time.sleep(a.interval)

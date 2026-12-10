@@ -16,6 +16,8 @@ SSH_OPTS = [
     "-o", "UserKnownHostsFile=/dev/null",
     "-o", "BatchMode=yes",
     "-o", "ConnectTimeout=8",
+    "-o", "ServerAliveInterval=5",
+    "-o", "ServerAliveCountMax=2",   # tear a dead session down fast, don't hang
     "-o", "LogLevel=ERROR",
 ]
 

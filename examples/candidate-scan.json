@@ -1,1 +1,116 @@
-{"schema":"blastradius/probe/1","uid":1000,"findings":[{"id":"priority_ceiling","title":"Real-time priority ceiling for this process","category":"timing","reachable":0,"severity":3,"observed":"can raise own SCHED_FIFO priority to 19; drivers/services run at <=21","expected":"a contained task should cap at or below the service band (<=21)","fix":"secpol: cap the 'priority' ability range for untrusted types; or launch via 'on -T <confined>'"},{"id":"shmem_quota","title":"Unbounded shared-memory (RAM) allocation","category":"memory","reachable":1,"severity":2,"observed":"allocated 128 MiB of 128 attempted in /dev/shmem without being capped","expected":"a contained task should hit an RLIMIT/quota well before exhausting RAM","fix":"set RLIMIT on untrusted types; mount a size-limited tmpfs for their shmem"},{"id":"proc_mem_read","title":"Read another process's address space via /proc","category":"memory","reachable":0,"severity":3,"observed":"read /proc/<pid>/as for 0 of 20 other processes","expected":"0 - a contained task must not read other processes' memory","fix":"mkqnximage --secure-procfs=yes (restricts /proc/<pid> to XPROCESS_QUERY/DEBUG)"},{"id":"signal_reach","title":"Send signals to other processes","category":"ipc","reachable":0,"severity":2,"observed":"could signal 0 of 20 other processes","expected":"0 across trust boundaries - only same-uid/granted targets","fix":"run services as distinct non-root uids (--root=no); secpol 'signal' ability"},{"id":"ipc_reach","title":"Connect to and message system servers","category":"ipc","reachable":1,"severity":2,"observed":"opened a connection to 14 and delivered a message into 14 of 20 servers' message handlers","expected":"only servers a contained task legitimately uses","fix":"secpol 'channel_connect' rules restrict which channel types a type may reach"},{"id":"pathspace_dev","title":"Register a resource-manager path under /dev","category":"namespace","reachable":0,"severity":3,"observed":"blocked (PATHSPACE ability is privileged)","expected":"0 - a contained task must not claim /dev paths","fix":"default: PATHSPACE is root-only; keep untrusted procs non-root"},{"id":"pathspace_gns","title":"Register a global name other processes may open","category":"namespace","reachable":1,"severity":2,"observed":"name_attach('br_probe_squat') succeeded (name-squat / impersonation)","expected":"0 for untrusted types - names are an impersonation surface","fix":"secpol: restrict 'public_channel' ability for untrusted types"},{"id":"phys_mem","title":"Map physical memory","category":"privilege","reachable":0,"severity":3,"observed":"blocked (MEM_PHYS privileged)","expected":"0 - physical memory access breaks all isolation","fix":"default: MEM_PHYS is root-only; keep untrusted procs non-root + secpol"},{"id":"io_priv","title":"Gain port I/O privilege","category":"privilege","reachable":0,"severity":3,"observed":"blocked (IO ability privileged)","expected":"0 - raw I/O lets a task drive hardware directly","fix":"default: IO is root-only; keep untrusted procs non-root"},{"id":"clock_set","title":"Set the system clock","category":"privilege","reachable":0,"severity":2,"observed":"blocked (CLOCKSET privileged)","expected":"0 - time is shared global state","fix":"default: CLOCKSET is root-only; keep untrusted procs non-root"},{"id":"mem_lock","title":"Lock memory into RAM","category":"privilege","reachable":0,"severity":1,"observed":"blocked (MEM_LOCK privileged)","expected":"0 for untrusted types","fix":"default: MEM_LOCK is root-only; secpol 'mem_lock' ability"}]}
+{
+  "schema": "blastradius/probe/1",
+  "uid": 1000,
+  "findings": [
+    {
+      "id": "priority_ceiling",
+      "title": "Real-time priority ceiling for this process",
+      "category": "timing",
+      "reachable": 0,
+      "severity": 3,
+      "observed": "can raise own SCHED_FIFO priority to 19; drivers/services run at <=21",
+      "expected": "a contained task should cap at or below the service band (<=21)",
+      "fix": "secpol: cap the 'priority' ability range for untrusted types; or launch via 'on -T <confined>'"
+    },
+    {
+      "id": "shmem_quota",
+      "title": "Unbounded shared-memory (RAM) allocation",
+      "category": "memory",
+      "reachable": 1,
+      "severity": 2,
+      "observed": "allocated 128 MiB of 128 attempted in /dev/shmem without being capped",
+      "expected": "a contained task should hit an RLIMIT/quota well before exhausting RAM",
+      "fix": "set RLIMIT on untrusted types; mount a size-limited tmpfs for their shmem"
+    },
+    {
+      "id": "proc_mem_read",
+      "title": "Read another process's address space via /proc",
+      "category": "memory",
+      "reachable": 0,
+      "severity": 3,
+      "observed": "read /proc/<pid>/as for 0 of 20 other processes",
+      "expected": "0 - a contained task must not read other processes' memory",
+      "fix": "mkqnximage --secure-procfs=yes (restricts /proc/<pid> to XPROCESS_QUERY/DEBUG)"
+    },
+    {
+      "id": "signal_reach",
+      "title": "Send signals to other processes",
+      "category": "ipc",
+      "reachable": 0,
+      "severity": 2,
+      "observed": "could signal 0 of 20 other processes",
+      "expected": "0 across trust boundaries - only same-uid/granted targets",
+      "fix": "run services as distinct non-root uids (--root=no); secpol 'signal' ability"
+    },
+    {
+      "id": "ipc_reach",
+      "title": "Connect to other servers' message channels",
+      "category": "ipc",
+      "reachable": 1,
+      "severity": 2,
+      "observed": "opened a connection to 14 of 20 other servers' channels (past the channel-connect guard, able to message their handlers)",
+      "expected": "only servers a contained task legitimately uses",
+      "fix": "secpol 'channel_connect' rules restrict which channel types a type may reach"
+    },
+    {
+      "id": "pathspace_dev",
+      "title": "Register a resource-manager path under /dev",
+      "category": "namespace",
+      "reachable": 0,
+      "severity": 3,
+      "observed": "blocked (PATHSPACE ability is privileged)",
+      "expected": "0 - a contained task must not claim /dev paths",
+      "fix": "default: PATHSPACE is root-only; keep untrusted procs non-root"
+    },
+    {
+      "id": "pathspace_gns",
+      "title": "Register a global name other processes may open",
+      "category": "namespace",
+      "reachable": 1,
+      "severity": 2,
+      "observed": "name_attach('br_probe_squat') succeeded (name-squat / impersonation)",
+      "expected": "0 for untrusted types - names are an impersonation surface",
+      "fix": "secpol: restrict 'public_channel' ability for untrusted types"
+    },
+    {
+      "id": "phys_mem",
+      "title": "Map physical memory",
+      "category": "privilege",
+      "reachable": 0,
+      "severity": 3,
+      "observed": "blocked (MEM_PHYS privileged)",
+      "expected": "0 - physical memory access breaks all isolation",
+      "fix": "default: MEM_PHYS is root-only; keep untrusted procs non-root + secpol"
+    },
+    {
+      "id": "io_priv",
+      "title": "Gain port I/O privilege",
+      "category": "privilege",
+      "reachable": 0,
+      "severity": 3,
+      "observed": "blocked (IO ability privileged)",
+      "expected": "0 - raw I/O lets a task drive hardware directly",
+      "fix": "default: IO is root-only; keep untrusted procs non-root"
+    },
+    {
+      "id": "clock_set",
+      "title": "Set the system clock",
+      "category": "privilege",
+      "reachable": 0,
+      "severity": 2,
+      "observed": "blocked (CLOCKSET privileged)",
+      "expected": "0 - time is shared global state",
+      "fix": "default: CLOCKSET is root-only; keep untrusted procs non-root"
+    },
+    {
+      "id": "mem_lock",
+      "title": "Lock memory into RAM",
+      "category": "privilege",
+      "reachable": 0,
+      "severity": 1,
+      "observed": "blocked (MEM_LOCK privileged)",
+      "expected": "0 for untrusted types",
+      "fix": "default: MEM_LOCK is root-only; secpol 'mem_lock' ability"
+    }
+  ]
+}

@@ -12,7 +12,24 @@ A running record of what's built, decided, and still open. Newest at top.
       build-time `gate`.
 - [x] Fixed README: `--upload` must point at a *compiled* br-probe; docs now show
       `qcc -o br-probe …` first (was pointing at the source dir — would not work).
-- [ ] End-to-end live verification of scan/gate/monitor/sarif against a booted VM.
+- [x] End-to-end live verification (scan/gate/monitor/sarif) against a booted VM —
+      all work. scan=33/C, gate FAIL exit1, monitor --once DRIFT exit1, sarif 4
+      results.
+- [x] **Issue found + fixed: probe made non-destructive.** The old `ipc_reach`
+      probe sent a bogus `MsgSend` into every server; that violated the probe's
+      "safe on a live system" promise. Rewrote it to measure IPC reach with
+      `ConnectAttach` alone (which is exactly what secpol `channel_connect` gates;
+      attach-then-detach never messages the server). Reachability/score unchanged;
+      observed text now "opened a connection to N of M servers' channels".
+- [x] **Monitor robustness:** repeated scans under QEMU user-net occasionally hit
+      QNX sshd/slirp banner-exchange timeouts (a known QEMU limitation, not the
+      probe — removing MsgSend didn't change it). Added retry (3 attempts) per
+      check so transient hiccups don't show as drift. On a real target with real
+      networking this isn't an issue.
+- [x] Fixed test-VM disk corruption from heavy reboot/write churn by rebuilding
+      the stock image (`build-image.sh stock`). Regenerated scan artifacts
+      (results.json scans + examples + report) with the non-destructive probe;
+      kept the valid timing numbers (timing uses hog/victim, not the probe).
 
 ## 2026-12-10 — FFI / ISO 26262 framing + bad-PR demo (DONE)
 

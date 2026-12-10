@@ -36,7 +36,7 @@ Blast Radius probes is mapped to the one it violates:
 | `proc_mem_read` | Memory | Reading a safety element's address space | `/proc/<pid>/as` reads across processes | `--secure-procfs=yes` |
 | `phys_mem` | Memory | Mapping physical memory bypasses **all** partitioning | Whether `mmap_device_memory` succeeds | `MEM_PHYS` ability (root-only) |
 | `io_priv` | Memory | Direct port I/O drives hardware under any element | Whether `ThreadCtl(_NTO_TCTL_IO)` is granted | `IO` ability (root-only) |
-| `ipc_reach` | Exchange of information | **Insertion / masquerade** of messages into a server an element doesn't own | Connections opened and messages delivered into other servers' handlers | secpol `channel_connect` rules |
+| `ipc_reach` | Exchange of information | **Insertion / masquerade** of messages into a server an element doesn't own | Connections opened to other servers' channels (past the channel-connect guard) | secpol `channel_connect` rules |
 | `signal_reach` | Exchange of information | Asynchronous interruption of another element | Processes signallable across uid boundaries | distinct non-root uids; secpol `signal` |
 | `pathspace_dev` | Exchange of information | **Masquerade** as a device other elements trust | Whether a `/dev` resource-manager path can be claimed | `PATHSPACE` ability (root-only) |
 | `pathspace_gns` | Exchange of information | **Masquerade** as a named service | Whether a global name can be squatted | secpol `public_channel` ability |

@@ -88,6 +88,13 @@ flag, the build fails** with the exact channel that re-opened. The included
 [GitHub Actions workflow](.github/workflows/ci.yml) runs the unit tests, proves
 the gate catches a regression, and uploads SARIF to code scanning.
 
+> The probe is non-destructive — it tests reachability (e.g. `ConnectAttach`
+> without sending a message) so it is safe to run on a live system and to poll on
+> an interval. One caveat specific to **QEMU user-mode networking**: QNX's `sshd`
+> tolerates only a handful of rapid short-lived connections before it needs a
+> reboot, so under QEMU prefer `gate` / `monitor --once`, or a longer
+> `--interval`. On a real target over a real network this isn't a constraint.
+
 ## What it measures
 
 The on-target probe ([`target/probes/br_probe.c`](target/probes/br_probe.c))
@@ -99,7 +106,7 @@ runs each of these as a **bounded, safe, reversible** experiment and emits JSON:
 | `shmem_quota` | memory | allocate RAM via `/dev/shmem` with no quota |
 | `proc_mem_read` | memory | read other processes’ address space via `/proc/<pid>/as` |
 | `signal_reach` | ipc | signal processes across uid boundaries |
-| `ipc_reach` | ipc | `ConnectAttach` + `MsgSend` into system servers’ message handlers |
+| `ipc_reach` | ipc | `ConnectAttach` to system servers’ channels (past the channel-connect guard; non-destructive — no message is sent) |
 | `pathspace_dev` | namespace | `resmgr_attach` a path under `/dev` (impersonate a device) |
 | `pathspace_gns` | namespace | `name_attach` a global name (impersonate a service) |
 | `phys_mem` / `io_priv` / `clock_set` / `mem_lock` | privilege | privileged ops that must be denied |
@@ -146,10 +153,11 @@ the timing attack, and the re-measurement are all empirical.
 This project is QNX to the core; it cannot run on anything else:
 
 - **[`target/probes/br_probe.c`](target/probes/br_probe.c)** — QNX microkernel
-  APIs throughout: `ConnectAttach`/`MsgSend`/`ConnectDetach`, `TimerTimeout`
-  with `_NTO_TIMEOUT_SEND`, `resmgr_attach`/`name_attach`, `ThreadCtl(_NTO_TCTL_IO)`,
-  `mmap_device_memory`, `devctl(DCMD_PROC_INFO)` on `/proc/<pid>/as`,
-  `ClockPeriod`, QNX ability semantics.
+  APIs throughout: `ConnectAttach`/`ConnectDetach`, `resmgr_attach`/`name_attach`,
+  `ThreadCtl(_NTO_TCTL_IO)`, `mmap_device_memory`,
+  `devctl(DCMD_PROC_INFO`/`DCMD_PROC_STATUS)` on `/proc/<pid>/as`, QNX ability
+  semantics. The probes are bounded, reversible, and non-destructive — safe on a
+  live system.
 - **[`target/probes/br_hog.c`](target/probes/br_hog.c)** /
   **[`br_victim.c`](target/probes/br_victim.c)** — QNX `SCHED_FIFO` scheduling,
   `_syspage_ptr`, `clock_nanosleep(TIMER_ABSTIME)` deadline measurement.
