@@ -1,0 +1,68 @@
+# Blast Radius — engineering progress log
+
+A running record of what's built, decided, and still open. Newest at top.
+
+## 2026-12-10 — CI gate + "audit your own QNX" reframe (DONE)
+
+Turned Blast Radius from an impressive demo into a tool teams *adopt* — a gate you
+run against your own QNX image, in CI, that fails the build when an isolation
+channel regresses. Biggest lever for "genuinely useful" and for winning vs
+one-shot demos.
+
+- [x] `blastradius sarif <scan.json>` → SARIF 2.1.0 (`host/blastradius/sarif.py`):
+      findings show in GitHub's Security tab. 11 rules, one result per *reachable*
+      channel, severity→level (high=error/med=warning/low=note).
+- [x] `blastradius score --fail-over N` and `--baseline <scan.json>`: exit codes
+      0 pass / 1 regression-or-over-threshold / 2 error. `scoring.regressions()`
+      flags channels reachable now but contained in the baseline.
+- [x] `blastradius gate` one-command CI entry: scan a target (with `--upload`) +
+      apply threshold/baseline → exit code.
+- [x] `.github/workflows/ci.yml`: runs unit tests, proves the gate rejects a
+      regressed image (stock vs hardened baseline) while a good image passes, and
+      uploads SARIF via `github/codeql-action/upload-sarif@v3`. Runs on
+      GitHub-hosted runners (host logic needs no QNX); live scans run on a
+      self-hosted runner / build box via `blastradius gate --host …`.
+- [x] `examples/stock-scan.json` + `examples/hardened-baseline.json` committed for
+      the gate demo.
+- [x] Unit tests now 9/9 (added regression + SARIF tests).
+- [x] Reframed README ("Use it on your own system — and gate it in CI" section)
+      and Devpost around audit-your-own-QNX + CI; stock→hardened is the proof.
+
+Verified exit codes: stock `--fail-over 25` → 1; hardened → 0; stock vs hardened
+baseline → 1 (flags priority_ceiling); hardened vs stock baseline → 0.
+
+## 2026-12-10 — Measurement, report, publish (DONE)
+
+- **Final measured result (live QNX 8.0.6):** unprivileged uid-1000 process →
+  SCHED_FIFO 63 → freezes a priority-21 control loop **3189 ms / 1 missed**;
+  `procnto -P 20` denies it → **10.5 ms / 0 missed** (~300×). Scores: stock
+  33/100 grade C (4/11 reachable, 1 high-sev) → hardened 20/100 grade C (3/11,
+  0 high-sev).
+- **Freeze-robust timing harness:** the FIFO-63 freeze starves the guest `sshd`,
+  so results can't be read over the same SSH (it wedges). Fix: `scripts/attack.sh`
+  runs the attack guest-side with `trap '' HUP`, writes to the persistent `/data`
+  qnx6 partition; `br_timing` reboots to a fresh `sshd` and reads it off disk.
+  Also: the probe wedges `sshd` on the secure image, so timing runs *before* scan.
+- **Probe reads live service priorities** now (`devctl(DCMD_PROC_STATUS)`), no
+  hardcoded value.
+- **Report:** self-contained HTML with before/after score dials, timing bars, and
+  a stock→hardened channel map (priority tile flips red→amber "closed").
+- **Product:** `scan --upload` ships the probe and scans *any* QNX target in one
+  command.
+- **Repo quality:** unit tests (7/7), mermaid pipeline diagram, README screenshot,
+  `.gitattributes` (LF), secret-clean.
+- **Published:** https://github.com/abhishaiganta/blast-radius (public), topics set.
+- **Docs:** `secpol.md`, `codelab.md`, `video-script.md` (real numbers),
+  `devpost.md` (submission copy).
+
+### Decision: confined-launch (item 1) abandoned — honest scoping
+Closing the IPC/namespace channels in the *measured* hardened score needs the
+probe launched under a confined secpol type. Both paths are blocked on this
+image: `on -T user_user1_t` → "on: Not supported"; `su user1` hangs under secure
+mode. So we measure what a global knob closes (the priority ceiling — the
+high-severity channel that drives the 300× result) and **document** the secpol
+policy layer in `docs/secpol.md`, rather than overstating the score.
+
+## Still open (user actions)
+- Record the <3-min demo video (`docs/video-script.md`).
+- Submit on Devpost by **2026-12-15 11:00 PST** (`docs/devpost.md`).

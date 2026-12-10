@@ -77,6 +77,16 @@ def grade(s: int) -> str:
     return "F"
 
 
+def regressions(baseline: list[Finding], current: list[Finding]) -> list[Finding]:
+    """Channels reachable in `current` that were contained in `baseline`.
+
+    This is the CI signal: a config change that re-opens an isolation channel
+    shows up here, so a pipeline can fail the build on isolation regressions.
+    """
+    base = {f.id: f.reachable for f in baseline}
+    return [f for f in current if f.reachable and not base.get(f.id, False)]
+
+
 def summarize(findings: list[Finding]) -> dict:
     reachable = [f for f in findings if f.reachable]
     by_cat: dict[str, list[Finding]] = {}

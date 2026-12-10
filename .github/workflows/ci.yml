@@ -1,0 +1,58 @@
+name: blast-radius
+
+# Runs the host-side unit tests and proves the isolation gate behaves correctly,
+# then publishes a SARIF report so the findings show up in the Security tab.
+#
+# The host logic (score / gate / baseline-regression / SARIF) runs on an ordinary
+# GitHub-hosted runner with no QNX. The actual scan of a live QNX image runs where
+# you have one -- a self-hosted runner or your build box -- using:
+#     python3 -m blastradius gate --host <target> --upload target/probes/br-probe \
+#             --baseline examples/hardened-baseline.json --fail-over 25
+# which exits non-zero (failing the build) if an isolation channel regresses.
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+  security-events: write   # for upload-sarif
+
+jobs:
+  test-and-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Unit tests (scoring + hardening)
+        run: PYTHONPATH=host python3 host/tests/test_core.py
+
+      - name: Isolation gate behaves correctly
+        run: |
+          set -e
+          echo "A known-good image must PASS the gate:"
+          PYTHONPATH=host python3 -m blastradius score examples/hardened-baseline.json \
+            --baseline examples/hardened-baseline.json --fail-over 25
+
+          echo "An image that re-opens a channel must FAIL the gate:"
+          if PYTHONPATH=host python3 -m blastradius score examples/stock-scan.json \
+               --baseline examples/hardened-baseline.json --fail-over 25; then
+            echo "::error::gate should have rejected the regressed image"; exit 1
+          else
+            echo "OK: gate correctly rejected the regression"
+          fi
+
+      - name: Export SARIF
+        run: |
+          PYTHONPATH=host python3 -m blastradius sarif examples/stock-scan.json \
+            --out blastradius.sarif --target "stock QNX image"
+
+      - name: Upload SARIF to code scanning
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: blastradius.sarif
+          category: blast-radius

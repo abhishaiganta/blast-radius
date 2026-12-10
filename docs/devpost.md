@@ -48,8 +48,13 @@ It then:
    showing the before/after score, the channel map, and the exact config lines
    that closed each hole.
 
-You can also just point it at **your own** running QNX:
-`python3 -m blastradius scan --host <your-target> --uid 1000`.
+And it's built to be *used*, not just watched: point it at **your own** running
+QNX, and **gate it in CI**. Commit a baseline scan of your hardened image, add one
+step to your pipeline — `blastradius gate --host <target> --upload … --baseline
+hardened.json --fail-over 25` — and the day someone loosens a secpol rule or drops
+a `procnto -P` flag, the build fails with the exact channel that re-opened. It
+also emits **SARIF**, so findings show up in your GitHub Security tab alongside
+your other code-scanning results.
 
 ## The headline (measured, not simulated)
 
@@ -106,8 +111,9 @@ We measure the first directly and document the second, rather than overstating.
 - It's **empirical, on real QNX** — not a static config linter, not a simulation.
 - A complete, one-command loop: measure → score → auto-harden → re-measure →
   report.
-- A genuinely useful artifact: point it at your own QNX system and get a
-  security posture score in under a minute.
+- It's a **tool teams can adopt**, not just a demo: a CI gate that fails the build
+  on an isolation regression, SARIF output for the Security tab, and a one-command
+  scan of any running QNX target.
 
 ## What we learned
 

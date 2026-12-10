@@ -1,10 +1,15 @@
 """
 Blast Radius command-line interface.
 
-  blastradius scan    --port 2222 [--uid 1000] [--out stock.json]
-  blastradius score   stock.json
+  blastradius scan    --port 2222 [--uid 1000] [--upload br-probe] [--out stock.json]
+  blastradius score   stock.json [--fail-over N] [--baseline hardened.json]
+  blastradius gate    --host H --upload br-probe --baseline b.json --fail-over N
+  blastradius sarif   stock.json [--out blastradius.sarif]
   blastradius harden  --policy generated.secpol --out hardened.secpol [--cap 20]
   blastradius report  --results results.json --out report/index.html
+
+Exit codes for score/gate: 0 = contained, 1 = over threshold or a channel
+regressed vs baseline (fails a CI build), 2 = error.
 
 The heavy orchestration (building images, booting QEMU, running the timing
 attack) lives in demo/run_all.sh, which calls `scan`/`report` here for the
@@ -19,9 +24,13 @@ from pathlib import Path
 from shlex import quote as shlex_quote
 
 from .target import Target
-from .scoring import Finding, summarize, CATEGORY_LABEL
+from .scoring import Finding, summarize, regressions, CATEGORY_LABEL
 from .harden import harden
 from .report import build as build_report
+from .sarif import dumps as sarif_dumps
+
+# exit codes: 0 pass, 1 gate failed (over threshold / regression), 2 error
+EXIT_PASS, EXIT_GATE_FAIL, EXIT_ERROR = 0, 1, 2
 
 
 def _print_scan(scan: dict) -> None:
@@ -55,10 +64,68 @@ def cmd_scan(a) -> int:
     return 0
 
 
+def _gate_check(scan: dict, fail_over, baseline_path) -> int:
+    """Apply CI gate rules to a scan; return an exit code and print the verdict."""
+    findings = [Finding.from_json(f) for f in scan["findings"]]
+    s = summarize(findings)
+    rc = EXIT_PASS
+    if fail_over is not None and s["score"] > fail_over:
+        print(f"GATE FAIL: blast-radius score {s['score']} exceeds threshold {fail_over}")
+        rc = EXIT_GATE_FAIL
+    if baseline_path:
+        base = [Finding.from_json(f) for f in json.loads(Path(baseline_path).read_text())["findings"]]
+        regs = regressions(base, findings)
+        if regs:
+            print(f"GATE FAIL: {len(regs)} isolation channel(s) regressed vs baseline:")
+            for f in regs:
+                print(f"  - {f.id}: {f.title}  ({f.observed})")
+            rc = EXIT_GATE_FAIL
+        else:
+            print("baseline check: no isolation regressions")
+    if rc == EXIT_PASS:
+        print(f"GATE PASS: blast-radius score {s['score']}/100 (grade {s['grade']})")
+    return rc
+
+
 def cmd_score(a) -> int:
     scan = json.loads(Path(a.file).read_text())
     _print_scan(scan)
-    return 0
+    if a.fail_over is not None or a.baseline:
+        return _gate_check(scan, a.fail_over, a.baseline)
+    return EXIT_PASS
+
+
+def cmd_gate(a) -> int:
+    """Scan a target and apply the CI gate in one command (for pipelines)."""
+    import os
+    t = Target(host=a.host, port=a.port, user=a.user, key=a.key)
+    try:
+        if a.upload:
+            remote_dir = os.path.dirname(a.probe) or "/data/home/qnxuser"
+            up = t.upload([a.upload], remote_dir)
+            if up.returncode != 0:
+                print(f"upload failed: {up.stderr.strip()}", file=sys.stderr)
+                return EXIT_ERROR
+            t.run(f"chmod 755 {shlex_quote(a.probe)}")
+        scan = t.probe(remote_probe=a.probe, uid=(None if a.uid < 0 else a.uid))
+    except Exception as e:
+        print(f"scan error: {e}", file=sys.stderr)
+        return EXIT_ERROR
+    if a.out:
+        Path(a.out).write_text(json.dumps(scan, indent=2))
+    _print_scan(scan)
+    return _gate_check(scan, a.fail_over, a.baseline)
+
+
+def cmd_sarif(a) -> int:
+    scan = json.loads(Path(a.file).read_text())
+    out = sarif_dumps(scan, target=a.target)
+    if a.out:
+        Path(a.out).write_text(out)
+        print(f"wrote SARIF -> {a.out}")
+    else:
+        print(out)
+    return EXIT_PASS
 
 
 def cmd_harden(a) -> int:
@@ -107,9 +174,34 @@ def main(argv=None) -> int:
     s.add_argument("--out", default=None)
     s.set_defaults(fn=cmd_scan)
 
-    s = sub.add_parser("score", help="print the score for a saved scan JSON")
+    s = sub.add_parser("score", help="print the score for a saved scan JSON; optionally gate on it")
     s.add_argument("file")
+    s.add_argument("--fail-over", type=int, default=None, metavar="N",
+                   help="exit non-zero if the blast-radius score is above N (CI gate)")
+    s.add_argument("--baseline", default=None, metavar="SCAN",
+                   help="exit non-zero if any channel regressed vs this baseline scan JSON")
     s.set_defaults(fn=cmd_score)
+
+    s = sub.add_parser("gate", help="scan a target and apply the CI gate in one command")
+    s.add_argument("--host", default="127.0.0.1")
+    s.add_argument("--port", type=int, default=2222)
+    s.add_argument("--user", default="root")
+    s.add_argument("--key", default=None)
+    s.add_argument("--uid", type=int, default=1000, help="-1 to stay root")
+    s.add_argument("--probe", default="/data/home/qnxuser/br-probe")
+    s.add_argument("--upload", default=None, help="scp this local br-probe to the target first")
+    s.add_argument("--fail-over", type=int, default=None, metavar="N",
+                   help="fail if the blast-radius score is above N")
+    s.add_argument("--baseline", default=None, metavar="SCAN",
+                   help="fail if any channel regressed vs this baseline scan JSON")
+    s.add_argument("--out", default=None, help="also write the raw scan JSON here")
+    s.set_defaults(fn=cmd_gate)
+
+    s = sub.add_parser("sarif", help="export a scan as SARIF 2.1.0 for GitHub code scanning")
+    s.add_argument("file")
+    s.add_argument("--out", default=None, help="write SARIF here (default: stdout)")
+    s.add_argument("--target", default="QNX target", help="label for the scanned target")
+    s.set_defaults(fn=cmd_sarif)
 
     s = sub.add_parser("harden", help="transform a secpolgenerate policy into a hardened one")
     s.add_argument("--policy", required=True)

@@ -5,8 +5,9 @@ Run from the repo root:
     PYTHONPATH=host python3 -m pytest host/tests        # with pytest
     PYTHONPATH=host python3 host/tests/test_core.py      # plain, no deps
 """
-from blastradius.scoring import Finding, score, grade, summarize, SEVERITY_WEIGHT
+from blastradius.scoring import Finding, score, grade, summarize, regressions, SEVERITY_WEIGHT
 from blastradius.harden import harden
+from blastradius.sarif import to_sarif
 
 
 def _f(id, reachable, severity):
@@ -66,6 +67,31 @@ def test_harden_declares_default_type():
     # containment rules need the 'default' type declared
     res = harden("type user_user1_t;\n", priority_cap=20)
     assert "type default;" in res.policy_text
+
+
+def test_regressions_flags_reopened_channel():
+    baseline = [_f("prio", False, 3), _f("ipc", True, 2)]
+    current = [_f("prio", True, 3), _f("ipc", True, 2)]   # prio re-opened
+    regs = regressions(baseline, current)
+    assert [r.id for r in regs] == ["prio"]               # only the new opening
+    # no false positive when nothing regresses
+    assert regressions(baseline, baseline) == []
+
+
+def _scan(findings):
+    return {"uid": 1000, "findings": [f.__dict__ for f in findings]}
+
+
+def test_sarif_shape_and_level_mapping():
+    fs = [_f("hi", True, 3), _f("med", True, 2), _f("shut", False, 3)]
+    s = to_sarif(_scan(fs), target="demo")
+    assert s["version"] == "2.1.0"
+    run = s["runs"][0]
+    # a rule per channel, a result only per *reachable* channel
+    assert len(run["tool"]["driver"]["rules"]) == 3
+    assert len(run["results"]) == 2
+    levels = {r["ruleId"]: r["level"] for r in run["results"]}
+    assert levels["hi"] == "error" and levels["med"] == "warning"
 
 
 if __name__ == "__main__":

@@ -49,6 +49,32 @@ what QNX allowed, then closes the gaps with QNX’s own mechanisms (`procnto -P`
 the “freedom from interference” argument every ISO 26262 / IEC 62304 integrator
 on QNX has to make, turned into a tool.
 
+## Use it on your own system — and gate it in CI
+
+Blast Radius isn't just a demo of our two images; it's a tool you point at **your**
+QNX. The stock→hardened story is the *proof*; the *product* is auditing and
+regression-gating a real image.
+
+```bash
+# audit any running QNX target in one command (uploads the probe for you)
+python3 -m blastradius scan --host 10.0.0.5 --upload target/probes/br-probe --uid 1000
+
+# fail a build if the blast radius is too high, or if a channel re-opened vs a
+# known-good baseline — this is the CI gate
+python3 -m blastradius gate --host 10.0.0.5 --upload target/probes/br-probe \
+        --baseline examples/hardened-baseline.json --fail-over 25
+#   exit 0 = contained · exit 1 = an isolation channel regressed · exit 2 = error
+
+# emit SARIF so findings land in your GitHub Security tab / code-scanning dashboard
+python3 -m blastradius sarif scan.json --out blastradius.sarif
+```
+
+Commit a baseline scan of your hardened image, add the `gate` step to your
+pipeline, and **the day someone loosens a secpol rule or drops a `procnto -P`
+flag, the build fails** with the exact channel that re-opened. The included
+[GitHub Actions workflow](.github/workflows/ci.yml) runs the unit tests, proves
+the gate catches a regression, and uploads SARIF to code scanning.
+
 ## What it measures
 
 The on-target probe ([`target/probes/br_probe.c`](target/probes/br_probe.c))
@@ -190,11 +216,13 @@ is needed** — see [`scripts/qemu-run.sh`](scripts/qemu-run.sh).
 
 ```
 target/probes/     QNX target agents (C): br_probe, br_hog, br_victim
-host/blastradius/  host CLI: scan / score / harden / report  (Python, no deps)
-host/tests/        unit tests for scoring + hardening (run: python3 host/tests/test_core.py)
+host/blastradius/  host CLI: scan / score / gate / harden / sarif / report (Python, no deps)
+host/tests/        unit tests (run: python3 host/tests/test_core.py)
 scripts/           build-image.sh, qemu-run.sh, lib.sh, attack.sh
 images/            generated + hardened secpol policies
+examples/          sample scans (stock + hardened baseline) for the CI gate demo
+.github/workflows/ CI: unit tests + isolation gate + SARIF upload
 demo/              run_all.sh (full pipeline) + assemble.py
 report/            generated HTML report + results.json
-docs/              secpol deep-dive, codelab, video script, Devpost copy
+docs/              secpol deep-dive, codelab, video script, Devpost copy, progress log
 ```
