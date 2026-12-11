@@ -1,9 +1,13 @@
-# Blast Radius — measure (and shrink) what one bad process can reach on QNX 8.0
+# Blast Radius — measure, predict, and prove containment on QNX 8.0
 
-> **If any single process on your QNX system is compromised or simply buggy,
-> what else can it break?** Blast Radius answers that empirically, on a *live*
-> QNX 8.0 image, then generates the hardening that shrinks the answer — and
-> proves the fix on the same running system.
+> **On QNX, dropping to an unprivileged uid does not contain a process —
+> isolation is governed by the secpol *type*, not the uid.** Blast Radius proves
+> this empirically on a live QNX 8.0 image: a process that has already dropped
+> root still freezes a safety loop for 3.6 seconds and reaches 14 of 20 servers.
+> It then scores the blast radius, auto-generates the secpol policy that closes
+> the gap, **predicts the resulting score on the host without rebuilding the
+> image**, and emits a hash-stamped **ISO 26262 freedom-from-interference
+> evidence bundle**. Measure → predict → prove.
 
 [![blast-radius CI](https://github.com/abhishaiganta/blast-radius/actions/workflows/ci.yml/badge.svg)](https://github.com/abhishaiganta/blast-radius/actions/workflows/ci.yml)
 
@@ -19,8 +23,11 @@
   ```bash
   git clone https://github.com/abhishaiganta/blast-radius && cd blast-radius
   pip install -e host
-  python -m blastradius report --results report/results.json --out report/index.html
-  python -m blastradius score examples/stock-scan.json   # 33/100 grade C, 4/11 reachable
+  python -m blastradius report  --results report/results.json --out report/index.html
+  python -m blastradius score   examples/stock-scan.json     # 33/100 grade C, 4/11 reachable
+  python -m blastradius predict --results report/results.json # host what-if: 33 -> 7, no rebuild
+  python -m blastradius evidence --results report/results.json --out evidence.json
+  python -m blastradius verify  --bundle evidence.json --results report/results.json
   # then open report/index.html in a browser
   ```
 
@@ -31,24 +38,49 @@
 ## The headline, measured on real QNX (not simulated)
 
 On the **stock** QNX 8.0 developer image that every QNX Everywhere user builds
-with `mkqnximage`, an **ordinary unprivileged process** (uid 1000, no special
-permissions) can raise its own real-time priority to **SCHED_FIFO 63** while
-every driver and system service runs at priority **≤ 21**. So it can preempt
-*all of them*. We measured what that does to a 1 kHz-class control loop:
+with `mkqnximage`, a process that has **already dropped to an unprivileged uid**
+(1000, no special permissions) can still raise its own real-time priority to
+**SCHED_FIFO 63** while every driver and system service runs at priority **≤ 21**.
+So it can preempt *all of them*. We measured what that does to a 10 ms control
+loop:
 
 | | control loop alone | with an unprivileged priority-63 CPU hog |
 |---|---|---|
-| **Stock image** | 0 missed deadlines, worst gap **~10 ms** | worst gap **3,600 ms** (multi-second freeze) |
-| **Hardened image** (`procnto -P 20`) | 0 missed | the hog **can’t get priority 63 at all**; worst gap **tens of ms** |
+| **Stock image** | worst wake gap **~10 ms** | worst gap **3,635 ms** (multi-second freeze) |
+| **Hardened image** (`procnto -P 20`) | worst gap **~10 ms** | the hog **can’t get priority 63 at all**; worst gap **37.5 ms** |
 
-A priority-21 safety loop **frozen for over 3 seconds** by a user with no
-privileges — on a car, a robot, or an infusion pump, that is a safety incident.
-Blast Radius finds it, scores it, fixes it with one documented QNX knob, and
-re-measures to prove the fix — a **~100× reduction in worst-case stall** (the
-freeze is always multi-second; the hardened case is always tens of ms, with the
-exact figures measured live each run and shown in the report's raw capture).
+A priority-21 safety loop **frozen for 3.6 seconds** by a user with no privileges —
+on a car, a robot, or an infusion pump, that is a safety incident. Blast Radius
+finds it, scores it, fixes it with one documented QNX knob, and re-measures to
+prove the fix — a **~97× reduction in worst-case stall** (3,635 ms → 37.5 ms,
+measured live).
 
-![Blast Radius report: the measured 3,635 ms freeze on the stock image, the interactive stock/hardened scope, and the before/after blast-radius map](docs/report-screenshot.jpg)
+> **Why worst-case stall, not missed-deadline count?** The signal is the
+> *magnitude* of the worst stall (seconds vs tens of ms), which is immune to host
+> jitter. Under QEMU a handful of beats on *either* image cross the 20 ms (2×
+> period) miss threshold purely from host-scheduler jitter, so the raw miss
+> *count* is not comparable between images and is never used as the headline.
+
+### Dropping root is not containment — and that is the whole point
+
+The subtle, QNX-specific truth most audits miss: the priority freeze happens even
+though the attacker is at **uid 1000**. QNX isolation is enforced by the secpol
+**type** a process runs under, not its uid. So Blast Radius reports containment in
+three honest tiers (its **containment ledger**):
+
+- **Proven** — re-measured on the hardened image (`priority_ceiling`: the kernel
+  `procnto -P` cap drops the hog from 63 → 19, and the freeze from 3,635 ms → 37.5 ms).
+- **Policy-pending** — the generated secpol policy closes it (`ipc_reach`,
+  `pathspace_gns`), but *only once the element is launched under the confined
+  type*. A uid drop is not enough.
+- **Residual** — not yet closed by the generated hardening (`shmem_quota` — needs
+  an RLIMIT/tmpfs).
+
+`blastradius predict` computes the post-hardening score on the host — **33 → 7** —
+in milliseconds, so you can iterate on a policy inside a pull request instead of
+waiting minutes for a `mkqnximage` + QEMU rebuild.
+
+![Blast Radius report: the measured 3,635 ms freeze caused by a process that had already dropped to an unprivileged uid, the interactive stock/hardened scope, and the containment ledger (proven / policy-pending / residual)](docs/report-screenshot.jpg)
 
 ## Why this matters, and why QNX specifically
 
@@ -78,11 +110,17 @@ QNX. The stock→hardened story is the *proof*; the *product* is auditing and
 regression-gating a real image.
 
 ```bash
-# build the probe once with the QNX cross-compiler
-qcc -Vgcc_ntox86_64 -o br-probe target/probes/br_probe.c
+# build the probe once for your target CPU (x86_64 by default; aarch64le for most
+# automotive/robotics boards). Needs the QNX SDP sourced (source $QNX/qnxsdp-env.sh).
+make -C target/probes                 # x86_64
+make -C target/probes ARCH=aarch64le  # 64-bit ARM
 
-# audit any running QNX target in one command (--upload ships the probe for you)
-python3 -m blastradius scan --host 10.0.0.5 --upload ./br-probe --uid 1000
+# audit any running QNX target in ONE command: build + upload + scan + SARIF
+# (+ optional predict/gate). No mkqnximage, no bundled image — it measures YOURS.
+scripts/audit.sh --host 10.0.0.5 --arch aarch64le --fail-over 25
+
+# or drive the CLI directly (--upload ships the probe for you)
+python3 -m blastradius scan --host 10.0.0.5 --upload ./target/probes/br-probe --uid 1000
 
 # fail a build if the blast radius is too high, or if a channel re-opened vs a
 # known-good baseline — this is the CI gate
@@ -97,6 +135,13 @@ python3 -m blastradius monitor --host 10.0.0.5 --upload ./br-probe \
 
 # emit SARIF so findings land in your GitHub Security tab / code-scanning dashboard
 python3 -m blastradius sarif scan.json --out blastradius.sarif
+
+# predict the post-hardening score on the host — no image rebuild, runs in a PR
+python3 -m blastradius predict --scan scan.json --policy images/hardened.secpol
+
+# emit a hash-stamped ISO 26262 freedom-from-interference evidence bundle, and verify it
+python3 -m blastradius evidence --results report/results.json --policy images/hardened.secpol --out evidence.json
+python3 -m blastradius verify  --bundle evidence.json --results report/results.json
 ```
 
 Commit a baseline scan of your hardened image, add the `gate` step to your
@@ -137,7 +182,7 @@ lines that closed each hole.
 
 ```mermaid
 flowchart LR
-  A[Stock QNX image<br/>mkqnximage] -->|br-probe + timing attack| B[Measure blast radius<br/>11 channels + 300x freeze]
+  A[Stock QNX image<br/>mkqnximage] -->|br-probe + timing attack| B[Measure blast radius<br/>11 channels + 97x freeze]
   B --> C[Score 0-100<br/>+ findings]
   O[Open image<br/>secpolgenerate] -->|harvest baseline policy| H[harden.py<br/>cap priority, deny channels<br/>+ procnto -P, secure-procfs, root-drop]
   H --> D[Hardened QNX image]
@@ -206,14 +251,26 @@ bash demo/run_all.sh
 ### Scan your own running QNX
 
 Blast Radius is not limited to the demo images — point it at **any** QNX target
-you can reach over SSH and get a blast-radius score in under a minute. `--upload`
-ships the probe for you, so it's one command:
+you can reach over SSH and get a blast-radius score in under a minute. The probe
+measures live kernel state (reachable priority, `/proc`, `ConnectAttach`,
+`mmap_device_memory`, …) on whatever image it lands on; it reads none of our
+config, so the number you get is **your** system's. One command does everything:
 
 ```bash
-qcc -Vgcc_ntox86_64 -o br-probe target/probes/br_probe.c   # build the probe once
-python3 -m blastradius scan --host 10.0.0.5 --port 22 --user root \
-        --upload ./br-probe --uid 1000
+source $QNX/qnxsdp-env.sh                        # qcc, one-time, for the build
+scripts/audit.sh --host 10.0.0.5 --arch aarch64le   # build+upload+scan+SARIF your board
 ```
+
+Or step by step (choose the `ARCH` your board uses — `x86_64` or `aarch64le`):
+
+```bash
+make -C target/probes ARCH=aarch64le             # build the probe for your CPU
+python3 -m blastradius scan --host 10.0.0.5 --port 22 --user root \
+        --upload ./target/probes/br-probe --uid 1000
+```
+
+If your image has no `/data/home/qnxuser`, point the probe at any writable dir
+with `--probe /tmp/br-probe` (that is what `scripts/audit.sh` does by default).
 
 Individual steps:
 
@@ -228,40 +285,51 @@ python3 -m blastradius harden --policy images/generated.secpol --out hardened.se
 python3 -m blastradius report --results report/results.json --out report/index.html
 ```
 
-The probe/hog/victim build with `qcc -Vgcc_ntox86_64`. Networking uses QEMU
+The probe/hog/victim build with `make -C target/probes` (`qcc`, any QNX 8.0
+arch). Networking uses QEMU
 user-mode forwarding (`ssh -p 2222 root@127.0.0.1`), so **no root/bridge setup
 is needed** — see [`scripts/qemu-run.sh`](scripts/qemu-run.sh).
 
 ## Scope & honesty
 
-- Everything in the report is measured on a live QNX 8.0.6 target under QEMU/KVM.
-  Nothing is simulated or hard-coded.
-- The automated before/after uses global hardening (`procnto -P`,
-  `--secure-procfs`, `--root=no`) that a process at uid 1000 can be measured
-  against fairly — this closes the highest-severity channel (the real-time
-  priority ceiling) and is what drives the ~300× timing result. The IPC- and
-  namespace-reach channels are closed by the **secpol secure-mode** policy this
-  tool generates, but demonstrating that in the *measured* numbers requires
-  launching the probe under a confined type — and on QNX that is a genuine
-  system-integration step, not a flag: `on -T` is not supported on the stock
-  image and `su` into a confined login is governed by the policy. So we measure
-  what a global knob closes and **document** the policy layer in
-  [`docs/secpol.md`](docs/secpol.md), rather than overstating the score.
-- Blast Radius is a measurement and configuration aid, **not** a certification.
-  It helps you build and verify a freedom-from-interference argument; it does
-  not make one for you.
+Honesty is a feature here, not a footnote — every closure is labelled by the
+strength of its evidence, which is exactly what a safety assessor needs.
+
+- The scans and the timing trace are measured on a live QNX 8.0.6 target under
+  QEMU/KVM. Nothing is simulated or hard-coded.
+- **Proven** closures are re-measured on the hardened image. The kernel
+  `procnto -P` priority cap is enforced for every process regardless of type, so
+  it is measurable against a uid-1000 process directly — this closes the
+  highest-severity channel and drives the **~97× timing result** (3,635 → 37.5 ms).
+- **Policy-pending** closures (`ipc_reach`, `pathspace_gns`) are closed by the
+  **secpol secure-mode** policy this tool generates — but only once the untrusted
+  element runs *under the confined type*. On QNX a uid drop does not change type,
+  and launching under a type is a genuine system-integration step (`on -T` is not
+  supported on the stock image). So Blast Radius **predicts** these with
+  `blastradius predict` and flags them, rather than claiming them as measured.
+  The mechanism and the generated policy are shown in [`docs/secpol.md`](docs/secpol.md).
+- **Residual** channels (`shmem_quota`) are reported as still-open, so the score
+  never flatters itself.
+- The worst-case-stall *magnitude* is the headline metric; the >20 ms miss
+  *count* is host-jitter under QEMU and is deliberately not used for comparison.
+- Blast Radius is a measurement, prediction, and evidence aid, **not** a
+  certification. It helps you build and verify a freedom-from-interference
+  argument; it does not make one for you.
+
+See [`docs/why-different.md`](docs/why-different.md) for an honest comparison with
+the other QNX isolation/auditing tools.
 
 ## Repo layout
 
 ```
-target/probes/     QNX target agents (C): br_probe, br_hog, br_victim
-host/blastradius/  host CLI: scan / score / gate / monitor / sarif / harden / report (Python, no deps)
+target/probes/     QNX target agents (C): br_probe, br_hog, br_victim + Makefile (make ARCH=x86_64|aarch64le)
+host/blastradius/  host CLI: scan / score / gate / monitor / sarif / harden / predict / evidence / verify / report (Python, no deps)
 host/tests/        unit tests (run: python3 host/tests/test_core.py)
-scripts/           build-image.sh, qemu-run.sh, lib.sh, attack.sh
+scripts/           audit.sh (one-command own-image audit), build-image.sh, qemu-run.sh, lib.sh, attack.sh
 images/            generated + hardened secpol policies
 examples/          sample scans (stock + hardened baseline) for the CI gate demo
 .github/workflows/ CI: unit tests + isolation gate + SARIF upload
 demo/              run_all.sh (full pipeline) + assemble.py
 report/            generated HTML report + results.json
-docs/              secpol deep-dive, codelab, video script, Devpost copy, progress log
+docs/              why-different (prior art), secpol deep-dive, FFI/ISO 26262 mapping, codelab, video script, Devpost copy, progress log
 ```

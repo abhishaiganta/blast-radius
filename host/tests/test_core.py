@@ -8,6 +8,8 @@ Run from the repo root:
 from blastradius.scoring import Finding, score, grade, summarize, regressions, SEVERITY_WEIGHT
 from blastradius.harden import harden
 from blastradius.sarif import to_sarif
+from blastradius.predict import predict, CHANNEL_ENFORCEMENT
+from blastradius.evidence import build_bundle, verify_bundle
 
 
 def _f(id, reachable, severity):
@@ -92,6 +94,86 @@ def test_sarif_shape_and_level_mapping():
     assert len(run["results"]) == 2
     levels = {r["ruleId"]: r["level"] for r in run["results"]}
     assert levels["hi"] == "error" and levels["med"] == "warning"
+
+
+def _real(id, reachable, severity):
+    return Finding(id=id, title=id, category="", reachable=reachable,
+                   severity=severity, observed="", expected="", fix="")
+
+
+def test_predict_labels_basis_per_channel():
+    # priority is kernel-enforced; ipc/gns are secpol-type; shmem is residual
+    stock = [_real("priority_ceiling", True, 3), _real("ipc_reach", True, 2),
+             _real("pathspace_gns", True, 2), _real("shmem_quota", True, 2)]
+    p = predict(stock)
+    bybasis = {c.id: c.basis for c in p.channels}
+    assert bybasis["priority_ceiling"] == "kernel"
+    assert bybasis["ipc_reach"] == "secpol-type"
+    assert bybasis["shmem_quota"] == "residual"
+    # residual stays open; the rest are predicted closed
+    assert p.residual and p.residual[0].id == "shmem_quota"
+    assert {c.id for c in p.policy_pending} == {"ipc_reach", "pathspace_gns"}
+
+
+def test_predict_measured_upgrade_from_hardened_scan():
+    # a re-scan that shows priority contained upgrades its basis to 'measured'
+    stock = [_real("priority_ceiling", True, 3)]
+    hardened = [_real("priority_ceiling", False, 3)]
+    p = predict(stock, hardened_findings=hardened)
+    pc = next(c for c in p.channels if c.id == "priority_ceiling")
+    assert pc.basis == "measured" and pc.measured is True and pc.closed
+
+
+def test_predict_score_monotonic():
+    stock = [_real("priority_ceiling", True, 3), _real("shmem_quota", True, 2)]
+    p = predict(stock)
+    # closing priority but leaving shmem residual must lower (not zero) the score
+    assert p.predicted_score < p.stock_score
+    assert p.predicted_score > 0
+
+
+def _results():
+    stock = [_real("priority_ceiling", True, 3), _real("ipc_reach", True, 2),
+             _real("shmem_quota", True, 2), _real("phys_mem", False, 3)]
+    hardened = [_real("priority_ceiling", False, 3), _real("ipc_reach", True, 2),
+                _real("shmem_quota", True, 2), _real("phys_mem", False, 3)]
+    return {
+        "meta": {"qnx": "8.0.6"},
+        "stock_scan": {"uid": 1000, "findings": [f.__dict__ for f in stock]},
+        "hardened_scan": {"uid": 1000, "findings": [f.__dict__ for f in hardened]},
+        "timing": {"victim_prio": 21, "period_ms": 10,
+                   "stock_worst_ms": 3635.4, "hardened_worst_ms": 37.5},
+        "changelog": [{"change": "procnto -P 20", "closes": "priority_ceiling",
+                       "basis": "measured", "detail": "x"},
+                      {"change": "confined type channel_connect", "closes": "ipc_reach",
+                       "basis": "secpol-type", "detail": "x"}],
+    }
+
+
+def test_evidence_bundle_has_digest_and_buckets():
+    b = build_bundle(_results(), policy_text="type default;\n")
+    assert b["schema"].startswith("blastradius/evidence")
+    assert b["bundle_sha256"].startswith("sha256:")
+    s = b["summary"]
+    assert "priority_ceiling" in s["proven_closed"]
+    assert "ipc_reach" in s["policy_pending"]
+    assert "shmem_quota" in s["residual_open"]
+    assert b["timing_evidence"]["worst_stall_reduction_x"] == round(3635.4 / 37.5)
+
+
+def test_evidence_verify_roundtrips_and_detects_drift():
+    results = _results()
+    b = build_bundle(results, policy_text="type default;\n")
+    ok = verify_bundle(b, results=results, policy_text="type default;\n")
+    assert ok["ok"] is True
+    # mutate an input -> manifest hash must no longer match
+    results["stock_scan"]["findings"][0]["severity"] = 1
+    drift = verify_bundle(b, results=results, policy_text="type default;\n")
+    assert drift["ok"] is False
+    # tamper with the bundle body -> digest must fail
+    b2 = build_bundle(_results(), policy_text="type default;\n")
+    b2["summary"]["stock_score"] = 999
+    assert verify_bundle(b2)["ok"] is False
 
 
 if __name__ == "__main__":

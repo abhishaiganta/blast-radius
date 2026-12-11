@@ -11,6 +11,7 @@ radius. This is the artifact a judge or an engineer looks at.
 from __future__ import annotations
 import json
 from .scoring import Finding, summarize, CATEGORY_LABEL, ffi_category
+from .predict import predict
 
 
 def _collect(scan: dict) -> dict:
@@ -33,10 +34,18 @@ def build(results: dict) -> str:
     """results = {meta, stock_scan, hardened_scan, timing, changelog}."""
     stock = _collect(results["stock_scan"])
     hardened = _collect(results.get("hardened_scan") or {"findings": []})
+
+    stock_f = [Finding.from_json(f) for f in results["stock_scan"]["findings"]]
+    hard_f = [Finding.from_json(f) for f in results.get("hardened_scan", {}).get("findings", [])]
+    closes = {c["closes"] for c in results.get("changelog", [])
+              if c.get("closes") and c["closes"] != "-"} or None
+    prediction = predict(stock_f, closes=closes, hardened_findings=hard_f or None).to_json()
+
     payload = {
         "meta": results.get("meta", {}),
         "stock": stock,
         "hardened": hardened,
+        "prediction": prediction,
         "timing": results.get("timing", {}),
         "changelog": results.get("changelog", []),
         "categories": CATEGORY_LABEL,
@@ -162,6 +171,26 @@ _TEMPLATE = r"""<!DOCTYPE html>
                 font-family:var(--mono);font-size:10px;color:var(--dim);padding:2px 4px;pointer-events:none}
   .scorenote{color:var(--dim);font-size:13.5px}
 
+  /* containment ledger: proven / policy-pending / residual */
+  .ledger{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  @media(max-width:720px){.ledger{grid-template-columns:1fr}}
+  .lcol{border:1px solid var(--edge);border-top-width:3px;border-radius:3px;padding:14px 16px;background:var(--panel2)}
+  .lcol.proven{border-top-color:var(--safe)} .lcol.policy{border-top-color:var(--warn)} .lcol.residual{border-top-color:var(--alarm)}
+  .lcol h3{margin:0;font-size:13px;font-weight:600;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+  .lcol h3 .n{font-family:var(--mono);font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+  .lcol.proven h3 .n{color:var(--safe)} .lcol.policy h3 .n{color:var(--warn)} .lcol.residual h3 .n{color:var(--alarm)}
+  .lcol .cap{font-family:var(--mono);font-size:10.5px;color:var(--dim);margin:5px 0 10px;line-height:1.45}
+  .lcol ul{margin:0;padding:0;list-style:none;font-size:13px}
+  .lcol li{padding:8px 0;border-top:1px solid var(--gridlo)}
+  .lcol li:first-child{border-top:0}
+  .lcol li .ch{font-weight:500}
+  .lcol li .bs{font-family:var(--mono);font-size:10.5px;color:var(--dim);display:block;margin-top:2px}
+  .lcol li.none{color:var(--dim);font-style:italic;border-top:0}
+  .diff .b-measured{color:var(--safe)} .diff .b-secpol-type{color:var(--warn)}
+  .diff .b-image{color:#7fb4ff} .diff .b-baseline{color:var(--dim)}
+  .diff .tag{font-family:var(--disp);font-size:10.5px;font-weight:600;text-transform:none;
+     border:1px solid currentColor;border-radius:3px;padding:0 6px;margin-left:8px;white-space:nowrap}
+
   /* findings log */
   .log{width:100%;border-collapse:collapse;font-size:13.5px}
   .log th{text-align:left;font-family:var(--mono);font-weight:500;font-size:11px;color:var(--dim);
@@ -202,7 +231,7 @@ _TEMPLATE = r"""<!DOCTYPE html>
     <div>
       <p class="plate">Blast&nbsp;Radius &mdash; QNX&nbsp;8.0 isolation auditor</p>
       <h1>An unprivileged process froze a safety loop for 3.6&nbsp;seconds.</h1>
-      <p class="lede">Measured live on the stock QNX&nbsp;8.0 image every developer builds with <code>mkqnximage</code>: a process with <b>no special permissions</b> starves a priority-21 control loop until it misses its deadline by seconds. This is that capture &mdash; and the one documented QNX setting that ends it.</p>
+      <p class="lede">Measured live on the stock QNX&nbsp;8.0 image every developer builds with <code>mkqnximage</code>: a process that has already <b>dropped to an unprivileged uid</b> still starves a priority-21 control loop for seconds &mdash; because on QNX, isolation is governed by <b>secpol type, not uid</b>. Dropping root does not contain you. This is that capture, the blast-radius score, the policy that closes the gap, and the freedom-from-interference evidence &mdash; measured, predicted, and hash-stamped.</p>
     </div>
     <div class="capmeta" id="capmeta"></div>
   </header>
@@ -246,6 +275,11 @@ _TEMPLATE = r"""<!DOCTYPE html>
     <div class="scorenote" id="score-note"></div>
   </div>
 
+  <div class="chan"><h2>Containment ledger</h2><span class="ref">C1</span><span class="fill"></span></div>
+  <p class="scorenote">Hardening closes different channels through different QNX mechanisms, and those carry different strength of evidence. Blast Radius never reports one rosy number &mdash; it splits the result into what is <b style="color:var(--safe)">proven</b>, what is <b style="color:var(--warn)">policy-pending</b> (the secpol policy closes it, but only once the element is launched <i>under the confined type</i> &mdash; a uid drop is not enough), and what is still <b style="color:var(--alarm)">residual</b>.</p>
+  <div class="ledger" id="ledger"></div>
+  <p class="scorenote" id="predict-note" style="margin-top:14px"></p>
+
   <div class="chan"><h2>Findings</h2><span class="ref">F1&ndash;F11</span><span class="fill"></span></div>
   <div class="inst" style="padding:14px 10px">
     <table class="log" id="log"><thead><tr>
@@ -259,6 +293,19 @@ _TEMPLATE = r"""<!DOCTYPE html>
   <div class="chan"><h2>Raw capture</h2><span class="ref">RAW</span><span class="fill"></span></div>
   <p class="scorenote">Nothing here is mocked. These are the probe's own lines, straight off the target &mdash; the same JSON this report is built from ships in the repository (<code>report/results.json</code>, <code>examples/</code>).</p>
   <pre class="raw" id="raw"></pre>
+
+  <div class="chan"><h2>Safety-case evidence bundle</h2><span class="ref">E1</span><span class="fill"></span></div>
+  <p class="scorenote">An assessor archives evidence, not web pages. <code>blastradius evidence</code> emits one self-describing, hash-stamped JSON that ties the scans, the containment prediction, the ISO&nbsp;26262 freedom-from-interference mapping, the generated policy, and the exact reproduction command into a single artifact with a SHA-256 manifest. <code>blastradius verify</code> re-checks it, so a reviewer can confirm nothing drifted between releases.</p>
+  <pre class="raw"><span class="s">$</span> python -m blastradius evidence --results report/results.json --out evidence.json
+  wrote evidence bundle -&gt; evidence.json
+  bundle digest: <span class="p">sha256:f3dda4b2&hellip;39eaa1</span>
+  stock 33 -&gt; predicted 7 (grade B); residual: shmem_quota
+<span class="s">$</span> python -m blastradius verify --bundle evidence.json --results report/results.json
+  [<span class="s">ok</span>  ] bundle digest    matches
+  [<span class="s">ok</span>  ] stock_scan       matches
+  [<span class="s">ok</span>  ] hardened_scan    matches
+  [<span class="s">ok</span>  ] timing           matches
+  <span class="s">VERIFIED: bundle matches its inputs</span></pre>
 
   <div class="chan"><h2>Reproduce this capture</h2><span class="ref">REPRO</span><span class="fill"></span></div>
   <p class="scorenote">This page was rebuilt from the committed capture by the same CLI an engineer runs &mdash; you can regenerate it in under a minute, with no QNX:</p>
@@ -387,10 +434,10 @@ document.getElementById('scope-desc').textContent =
 document.getElementById('reads').innerHTML = (t.stock_worst_ms!=null)?
   `<div class="read bad" id="readS"><div class="k">Stock image &mdash; worst stall</div>
      <div class="v"><span id="rvS">${t.stock_worst_ms.toFixed(0)}</span><span class="u"> ms</span></div>
-     <div class="sub">${t.stock_missed??'?'} deadline(s) missed</div></div>
+     <div class="sub">one wake arrived ${(t.stock_worst_ms/1000).toFixed(1)} s late on a ${t.period_ms??10} ms loop</div></div>
    <div class="read good" id="readH"><div class="k">Hardened image (procnto -P ${t.priority_cap??20})</div>
      <div class="v"><span id="rvH">${(t.hardened_worst_ms??0).toFixed(1)}</span><span class="u"> ms</span></div>
-     <div class="sub">hog denied priority 63; residual is QEMU host jitter</div></div>`
+     <div class="sub">hog denied priority 63; worst beat is QEMU host jitter, not starvation</div></div>`
   :`<div class="read">timing capture not run</div>`;
 
 // initial draw + one authentic settling motion on the big readings
@@ -470,11 +517,37 @@ document.querySelector('#log tbody').innerHTML = D.stock.findings.map((f,i)=>{
     <td class="fix">${esc(f.fix)}</td>
   </tr>`}).join('');
 
-/* ---- changelog as a config diff ---- */
+/* ---- containment ledger: proven / policy-pending / residual ---- */
+(function(){
+  const P=D.prediction; if(!P){return;}
+  const byId=Object.fromEntries(P.channels.map(c=>[c.id,c]));
+  const cell=(ids, cls, head, cap)=>{
+    const items = ids.length ? ids.map(id=>{const c=byId[id]||{};
+      return `<li><span class="ch">${esc(c.title||id)}</span><span class="bs">${esc(c.basis_label||'')}</span></li>`;}).join('')
+      : `<li class="none">none</li>`;
+    return `<div class="lcol ${cls}"><h3><span>${head}</span><span class="n">${ids.length}</span></h3>
+      <div class="cap">${cap}</div><ul>${items}</ul></div>`;
+  };
+  document.getElementById('ledger').innerHTML =
+    cell(P.proven,'proven','Proven closed','kernel / image flag, re-measured on the hardened image')+
+    cell(P.policy_pending,'policy','Policy-pending','secpol type closes it &mdash; launch the element under the confined type')+
+    cell(P.residual,'residual','Residual open','not yet closed by the generated hardening');
+  document.getElementById('predict-note').innerHTML =
+    `Predicted blast-radius score if the generated policy is applied and the untrusted element runs under the confined type: `+
+    `<b class="mono" style="color:var(--safe)">${P.stock_score} &rarr; ${P.predicted_score}</b> (grade ${esc(P.grade)}). `+
+    `Computed on the host by <code>blastradius predict</code> &mdash; no image rebuild, so it runs in a pull request. `+
+    `The priority channel is confirmed by re-measurement; the secpol closures are predicted from the generated policy and flagged until a confined-type scan confirms them.`;
+})();
+
+/* ---- changelog as a config diff, coloured by enforcement basis ---- */
+const BASIS_TAG={measured:'proven',"secpol-type":'policy-pending',image:'image flag',baseline:'baseline'};
 document.getElementById('diff').innerHTML = (D.changelog||[]).map(c=>{
   const closes = c.closes && c.closes!=='-';
-  return `<div class="row"><div class="${closes?'g':'m'}">${closes?'+':'~'}</div>
-    <div class="c"><code>${esc(c.change)}</code>${closes?` <span class="closes">&rarr; closes ${esc(c.closes)}</span>`:''}
+  const b = c.basis||'image';
+  const tag = BASIS_TAG[b]||b;
+  return `<div class="row"><div class="${b==='measured'?'g':'m'}">${b==='measured'?'+':'~'}</div>
+    <div class="c"><code>${esc(c.change)}</code>${closes?` <span class="closes">&rarr; ${esc(c.closes)}</span>`:''}
+      <span class="tag b-${esc(b)}">${esc(tag)}</span>
       <div class="why">${esc(c.detail)}</div></div></div>`;
 }).join('');
 
@@ -488,19 +561,21 @@ document.getElementById('diff').innerHTML = (D.changelog||[]).map(c=>{
   L.push('');
   L.push(`<span class="s">$</span> sh attack.sh ${t.victim_prio??21} 63   <span class="p"># priority-${t.victim_prio??21} loop vs unprivileged FIFO-63 hog</span>`);
   if(t.stock_worst_ms!=null)
-    L.push(`  <span class="a">attack</span>:   period=${t.period_ms}ms worst_gap=${t.stock_worst_ms}ms missed_deadlines=${t.stock_missed}`);
+    L.push(`  <span class="a">attack</span>:   period=${t.period_ms}ms worst_gap=${t.stock_worst_ms}ms  <span class="p"># the freeze</span>`);
   if(t.hardened_worst_ms!=null)
-    L.push(`  <span class="s">hardened</span>: period=${t.period_ms}ms worst_gap=${t.hardened_worst_ms}ms missed_deadlines=${t.hardened_missed}  (hog denied FIFO 63)`);
+    L.push(`  <span class="s">hardened</span>: period=${t.period_ms}ms worst_gap=${t.hardened_worst_ms}ms  (hog denied FIFO 63)`);
+  L.push(`  <span class="p"># signal = worst-stall magnitude (${Math.round(t.stock_worst_ms/Math.max(t.hardened_worst_ms,0.1))}x). The &gt;${t.miss_threshold_ms??20}ms miss COUNT is host jitter under QEMU, not comparable between images.</span>`);
   const ss=t.stock_samples||[];
   if(ss.length) L.push(`  t.samples[${ss.length}] ms: ${ss.slice(0,10).map(v=>v.toFixed(1)).join(', ')}, ...  peak ${Math.max(...ss).toFixed(0)}`);
   document.getElementById('raw').innerHTML = L.join('\n');
 })();
 
 document.getElementById('foot').innerHTML =
-  `Every value on this page was measured on a running QNX&nbsp;8.0 target under QEMU &mdash; no simulation. `+
-  `Each channel is mapped to the ISO&nbsp;26262 freedom-from-interference category it violates, so the `+
-  `capture reads as evidence for a safety case, not just a security scan. `+
-  `Blast Radius measures containment; it does not certify it.`;
+  `The scans and the timing trace were measured on a running QNX&nbsp;8.0 target under QEMU &mdash; no simulation. `+
+  `Closures are labelled by evidence: <b style="color:var(--safe)">proven</b> means re-measured on the hardened image; `+
+  `<b style="color:var(--warn)">policy-pending</b> means the generated secpol policy closes it once the element runs under the confined type. `+
+  `Each channel is mapped to the ISO&nbsp;26262 freedom-from-interference category it violates, so the capture reads as safety-case evidence, not just a security scan. `+
+  `Blast Radius measures and predicts containment, and stamps the evidence &mdash; it does not certify it.`;
 </script>
 </body>
 </html>"""

@@ -51,6 +51,25 @@ jobs:
             echo "OK: gate correctly rejected a known regression"
           fi
 
+      # Host-side containment what-if: predict the hardened score with no image rebuild.
+      - name: Containment prediction (host, no QNX)
+        run: |
+          PYTHONPATH=host python3 -m blastradius predict --results report/results.json
+
+      # Emit the ISO 26262 FFI evidence bundle and prove it still matches its inputs.
+      - name: FFI evidence bundle + integrity verify
+        run: |
+          PYTHONPATH=host python3 -m blastradius evidence \
+            --results report/results.json --out evidence.json
+          PYTHONPATH=host python3 -m blastradius verify \
+            --bundle evidence.json --results report/results.json
+
+      - name: Upload evidence bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: ffi-evidence-bundle
+          path: evidence.json
+
       - name: Export SARIF
         run: |
           PYTHONPATH=host python3 -m blastradius sarif examples/stock-scan.json \

@@ -7,6 +7,9 @@ Blast Radius command-line interface.
   blastradius monitor --host H --baseline good.json --interval 60 [--alert-cmd ...]
   blastradius sarif   stock.json [--out blastradius.sarif]
   blastradius harden  --policy generated.secpol --out hardened.secpol [--cap 20]
+  blastradius predict --results results.json         (or: --scan stock.json --policy p.secpol)
+  blastradius evidence --results results.json --out evidence.json [--policy hardened.secpol]
+  blastradius verify  --bundle evidence.json [--results results.json] [--policy hardened.secpol]
   blastradius report  --results results.json --out report/index.html
 
 Exit codes for score/gate: 0 = contained, 1 = over threshold or a channel
@@ -29,6 +32,8 @@ from .scoring import Finding, summarize, regressions, CATEGORY_LABEL
 from .harden import harden
 from .report import build as build_report
 from .sarif import dumps as sarif_dumps
+from .predict import predict, BASIS
+from .evidence import build_bundle, verify_bundle
 
 # exit codes: 0 pass, 1 gate failed (over threshold / regression), 2 error
 EXIT_PASS, EXIT_GATE_FAIL, EXIT_ERROR = 0, 1, 2
@@ -232,6 +237,78 @@ def cmd_harden(a) -> int:
     return 0
 
 
+def _load_stock_and_closes(a):
+    """Return (stock_findings, hardened_findings_or_None, closes_set) from either a
+    full results.json or a stock scan + a policy to harden."""
+    if a.results:
+        r = json.loads(Path(a.results).read_text())
+        stock = [Finding.from_json(f) for f in r["stock_scan"]["findings"]]
+        hard = [Finding.from_json(f) for f in r.get("hardened_scan", {}).get("findings", [])] or None
+        closes = {c["closes"] for c in r.get("changelog", [])
+                  if c.get("closes") and c["closes"] != "-"} or None
+        return stock, hard, closes
+    stock = [Finding.from_json(f) for f in json.loads(Path(a.scan).read_text())["findings"]]
+    closes = None
+    if a.policy:
+        res = harden(Path(a.policy).read_text(), priority_cap=a.cap)
+        closes = {c["closes"] for c in res.changelog if c.get("closes") and c["closes"] != "-"}
+    return stock, None, closes
+
+
+def cmd_predict(a) -> int:
+    """Predict the post-hardening blast radius on the host, no image rebuild."""
+    if not a.results and not a.scan:
+        print("predict: give --results results.json, or --scan stock.json [--policy p.secpol]",
+              file=sys.stderr)
+        return EXIT_ERROR
+    stock, hard, closes = _load_stock_and_closes(a)
+    p = predict(stock, closes=closes, hardened_findings=hard)
+    print(f"\nPredicted blast radius: {p.stock_score} -> {p.predicted_score}/100 "
+          f"(grade {p.grade})\n")
+    for c in p.channels:
+        if not c.was_reachable:
+            continue
+        mark = "RESIDUAL" if c.predicted_reachable else "closes  "
+        print(f"  [{mark}] {c.title:<42} {BASIS[c.basis][0]}")
+    prov = [c.id for c in p.proven]
+    pol = [c.id for c in p.policy_pending]
+    res = [c.id for c in p.residual]
+    print(f"\n  proven closed    : {', '.join(prov) or '-'}")
+    print(f"  policy-pending   : {', '.join(pol) or '-'}  (needs confined-type launch)")
+    print(f"  residual open    : {', '.join(res) or '-'}\n")
+    return EXIT_PASS
+
+
+def cmd_evidence(a) -> int:
+    """Emit a hash-stamped ISO 26262 FFI evidence bundle."""
+    results = json.loads(Path(a.results).read_text())
+    policy = Path(a.policy).read_text() if a.policy else None
+    bundle = build_bundle(results, policy_text=policy)
+    out = json.dumps(bundle, indent=2)
+    if a.out:
+        Path(a.out).write_text(out)
+        print(f"wrote evidence bundle -> {a.out}")
+        print(f"  bundle digest: {bundle['bundle_sha256']}")
+        s = bundle["summary"]
+        print(f"  stock {s['stock_score']} -> predicted {s['predicted_score']} "
+              f"(grade {s['predicted_grade']}); residual: {', '.join(s['residual_open']) or 'none'}")
+    else:
+        print(out)
+    return EXIT_PASS
+
+
+def cmd_verify(a) -> int:
+    """Recompute the bundle digest + manifest hashes and report drift."""
+    bundle = json.loads(Path(a.bundle).read_text())
+    results = json.loads(Path(a.results).read_text()) if a.results else None
+    policy = Path(a.policy).read_text() if a.policy else None
+    rep = verify_bundle(bundle, results=results, policy_text=policy)
+    for c in rep["checks"]:
+        print(f"  [{'ok  ' if c['ok'] else 'FAIL'}] {c['name']:<16} {c['detail']}")
+    print(f"\n{'VERIFIED: bundle matches its inputs' if rep['ok'] else 'DRIFT DETECTED'}\n")
+    return EXIT_PASS if rep["ok"] else EXIT_GATE_FAIL
+
+
 def cmd_report(a) -> int:
     results = json.loads(Path(a.results).read_text())
     out = Path(a.out)
@@ -313,6 +390,25 @@ def main(argv=None) -> int:
     s.add_argument("--cap", type=int, default=20, help="unprivileged priority cap")
     s.add_argument("--flags-out", default=None)
     s.set_defaults(fn=cmd_harden)
+
+    s = sub.add_parser("predict", help="predict the post-hardening blast radius on the host (no rebuild)")
+    s.add_argument("--results", default=None, help="full results.json (uses its changelog)")
+    s.add_argument("--scan", default=None, help="a stock scan JSON (alternative to --results)")
+    s.add_argument("--policy", default=None, help="a secpolgenerate policy to harden + predict from")
+    s.add_argument("--cap", type=int, default=20, help="unprivileged priority cap for --policy")
+    s.set_defaults(fn=cmd_predict)
+
+    s = sub.add_parser("evidence", help="emit a hash-stamped ISO 26262 FFI evidence bundle")
+    s.add_argument("--results", required=True)
+    s.add_argument("--policy", default=None, help="hardened secpol to hash into the bundle")
+    s.add_argument("--out", default=None, help="write the bundle here (default: stdout)")
+    s.set_defaults(fn=cmd_evidence)
+
+    s = sub.add_parser("verify", help="recompute an evidence bundle's digest + manifest hashes")
+    s.add_argument("--bundle", required=True)
+    s.add_argument("--results", default=None, help="re-hash these inputs against the manifest")
+    s.add_argument("--policy", default=None, help="re-hash this policy against the manifest")
+    s.set_defaults(fn=cmd_verify)
 
     s = sub.add_parser("report", help="render the self-contained HTML report")
     s.add_argument("--results", required=True)

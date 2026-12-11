@@ -78,19 +78,32 @@ def harden(policy: str, priority_cap: int = 20) -> HardenResult:
         out += _PRIORITY_RULE.format(t=t, cap=priority_cap)
         changelog.append({
             "change": f"cap 'priority' ability of {t} to 0-{priority_cap}",
-            "closes": "priority_ceiling",
+            "closes": "priority_ceiling", "basis": "kernel",
             "detail": f"untrusted process can no longer exceed priority {priority_cap} "
                       f"(service band); defeats the FIFO-63 starvation attack",
         })
         for abil, finding_id in UNTRUSTED_DENY_ABILITIES.items():
+            basis = "baseline" if finding_id == "mem_lock" else "secpol-type"
             changelog.append({
                 "change": f"{t} not granted '{abil}' (left out of allow set)",
-                "closes": finding_id,
+                "closes": finding_id, "basis": basis,
                 "detail": f"untrusted type is denied {abil} by omission under secure mode",
             })
+        # The generated confined type already scopes channel_connect to the servers
+        # it legitimately uses; under secure mode that closes ipc_reach for the type.
+        changelog.append({
+            "change": f"{t} keeps 'channel_connect' scoped to its generated allow-list",
+            "closes": "ipc_reach", "basis": "secpol-type",
+            "detail": "an untrusted type may connect only to the servers secpolgenerate "
+                      "recorded it using (e.g. devb_t, pipe_t) -- not every server",
+        })
 
     flags = {k: v[0] for k, v in IMAGE_FLAGS.items()}
+    # which channel each image flag keeps shut (for the containment prediction)
+    flag_closes = {"--secure-procfs": "proc_mem_read", "--root": "signal_reach"}
     for k, (val, why) in IMAGE_FLAGS.items():
-        changelog.append({"change": f"image flag {k}={val}", "closes": "-", "detail": why})
+        changelog.append({"change": f"image flag {k}={val}",
+                          "closes": flag_closes.get(k, "-"), "basis": "image",
+                          "detail": why})
 
     return HardenResult(policy_text=out, image_flags=flags, changelog=changelog)

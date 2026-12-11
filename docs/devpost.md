@@ -5,10 +5,11 @@
 > QNX 8.0.6 target under QEMU/KVM — nothing here is simulated.
 
 **Tagline (one line):**
-Measure — and shrink — what one compromised process can reach on QNX 8.0, empirically, on a live system.
+On QNX, dropping root isn't containment — Blast Radius proves it, scores it, auto-generates the secpol fix, predicts the result, and stamps the ISO 26262 evidence.
 
 **Category:** Developer Tooling & Host Tools
-**Try it:** `bash demo/run_all.sh` → opens a self-contained HTML report.
+**Also competing for:** Best Use of QNX-specific Technologies · Best Codelab/Tutorial
+**Try it:** `bash demo/run_all.sh` → opens a self-contained HTML report (or, no QNX needed, `pip install -e host && python -m blastradius report --results report/results.json --out report/index.html`).
 
 ---
 
@@ -46,38 +47,55 @@ It then:
    `--root=no`) plus the unprivileged priority ceiling via `procnto -P`.
 3. **Re-measures on the hardened image** and renders a self-contained HTML report
    showing the before/after score, the channel map, and the exact config lines
-   that closed each hole.
+   that closed each hole — each labelled **proven / policy-pending / residual** by
+   the strength of its evidence.
+4. **Predicts** the post-hardening score on the host (`blastradius predict`), in
+   milliseconds, with no image rebuild — so a policy change can be gated in a pull
+   request (here: 33 → 7). Nobody else in the QNX tooling space does this.
+5. **Emits a hash-stamped ISO 26262 freedom-from-interference evidence bundle**
+   (`blastradius evidence` / `verify`) — the archivable, traceable artifact a
+   safety assessment is actually built from.
 
-And it's built to be *used*, not just watched: point it at **your own** running
-QNX, and **gate it in CI**. Commit a baseline scan of your hardened image, add one
-step to your pipeline — `blastradius gate --host <target> --upload … --baseline
-hardened.json --fail-over 25` — and the day someone loosens a secpol rule or drops
-a `procnto -P` flag, the build fails with the exact channel that re-opened. It
-also emits **SARIF**, so findings show up in your GitHub Security tab alongside
-your other code-scanning results.
+And it's built to be *used*, not just watched. The probe measures **live kernel
+state** — it reads none of our config — so it works on **your own image, not our
+demo**. One command audits any board you can reach: `scripts/audit.sh --host
+<ip> --arch aarch64le` builds the probe for your CPU (x86_64 or 64-bit ARM),
+scans your running system, and hands you *your* score plus a SARIF file. Then
+**gate it in CI**: commit a baseline scan, add one step — `blastradius gate
+--host <target> --upload … --baseline hardened.json --fail-over 25` — and the day
+someone loosens a secpol rule or drops a `procnto -P` flag, the build fails with
+the exact channel that re-opened. SARIF puts the findings in your GitHub Security
+tab alongside your other code-scanning results.
 
 ## The headline (measured, not simulated)
 
-On the stock image, an **ordinary unprivileged process** (uid 1000, no special
-permissions) can raise its own real-time priority to **SCHED_FIFO 63** while every
-driver and service runs at **≤ 21** — so it can preempt all of them. We ran a
-priority-21, 10 ms control loop (a stand-in for a safety task) and let that
+The subtle, QNX-specific part: the attacker has **already dropped to uid 1000** — no
+special permissions — and *still* wins, because QNX isolation is enforced by the
+secpol **type**, not the uid. It raises its own real-time priority to **SCHED_FIFO
+63** while every driver and service runs at **≤ 21**, and preempts all of them. We
+ran a priority-21, 10 ms control loop (a stand-in for a safety task) and let that
 unprivileged process grab the CPU:
 
-| | worst-case stall | missed deadlines |
-|---|---|---|
-| **Stock image** | **3219 ms** | 1 |
-| **Hardened image** (`procnto -P 20`) | **11 ms** | 0 |
+| | worst-case stall |
+|---|---|
+| **Stock image** | **3,635 ms** (multi-second freeze) |
+| **Hardened image** (`procnto -P 20`) | **37.5 ms** |
 
-A safety loop **frozen for 3.2 seconds** by a user with no privileges. On a car,
+A safety loop **frozen for 3.6 seconds** by a user with no privileges. On a car,
 a robot, or an infusion pump, that's a safety incident. One documented QNX knob
-shuts it down — **a ~300× improvement in worst-case stall** — and Blast Radius
-finds it, scores it, fixes it, and proves the fix on the same live system.
+shuts it down — **a ~97× reduction in worst-case stall** (3,635 → 37.5 ms,
+measured live). (We headline worst-stall *magnitude*, not missed-deadline count:
+under QEMU the count is host-jitter-dominated and not comparable between images.)
+
+Blast Radius then **scores** the containment (33 → 20 measured, **→ 7 predicted**
+under the confined type), **auto-generates** the secpol policy that closes the rest,
+**predicts** that result on the host with no image rebuild, and **stamps** it as a
+hash-verifiable ISO 26262 evidence bundle.
 
 ## How we built it
 
-- **On-target agents in C** (`target/probes/`), built with `qcc
-  -Vgcc_ntox86_64`: a probe that exercises each channel with real QNX microkernel
+- **On-target agents in C** (`target/probes/`), built with `make -C target/probes`
+  (`qcc`, any QNX 8.0 arch — `x86_64` or `aarch64le`): a probe that exercises each channel with real QNX microkernel
   APIs (`ConnectAttach`/`MsgSend` with `TimerTimeout`, `resmgr_attach`,
   `name_attach`, `ThreadCtl(_NTO_TCTL_IO)`, `mmap_device_memory`,
   `devctl(DCMD_PROC_INFO)` on `/proc/<pid>/as`), plus a scheduling "hog" and a
@@ -85,7 +103,9 @@ finds it, scores it, fixes it, and proves the fix on the same live system.
   `clock_nanosleep(TIMER_ABSTIME)`. Every probe is bounded, reversible, and safe
   to run on a live system.
 - **A dependency-free Python host tool** (`host/blastradius/`): scan / score /
-  harden / report, driven over SSH.
+  gate / monitor / sarif / harden / **predict** / **evidence** / **verify** /
+  report, driven over SSH. `predict.py` is the host-side containment what-if
+  engine; `evidence.py` builds and verifies the hash-stamped FFI bundle.
 - **A reproducible pipeline** (`scripts/`, `demo/run_all.sh`): builds the stock,
   policy-generating, and hardened images with `mkqnximage` + `mkifs`, boots them
   under QEMU user-mode networking (no root/bridge needed), measures both, and
@@ -124,13 +144,17 @@ the keys to the scheduler.
 
 ## What's next
 
+- Launch the probe **under the confined secpol type** so the policy-pending
+  closures (`ipc_reach`, `pathspace_gns`) move from *predicted* to *measured* — the
+  `predict` engine already models the expected result, so this closes the loop.
+- Close the **residual** `shmem_quota` channel by emitting an RLIMIT / size-limited
+  tmpfs for untrusted types in the generated hardening.
 - **Adaptive Partitioning (APS)** — measure QNX's CPU-budget FFI lever: a hog in a
   budget-limited partition should be contained even when `-P` can't stop it. (Needs
   an APS-enabled image; see `docs/freedom-from-interference.md`.)
-- Launch the probe under a confined secpol type to close the IPC/namespace
-  channels in the *measured* score (not just the documented policy).
-- More interference channels (fd/thread exhaustion, message-queue flooding) and
-  aarch64 targets.
+- More interference channels (fd/thread exhaustion, message-queue flooding). The
+  probe already cross-compiles for `aarch64le`; next is validating the full
+  before/after on a physical ARM board (we developed on x86_64 under QEMU).
 
 ## Built with
 

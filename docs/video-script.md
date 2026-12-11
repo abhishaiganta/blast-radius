@@ -24,20 +24,21 @@ Show: `ssh -p 2222 root@127.0.0.1 'uname -a'` → QNX banner.
 
 ### 0:20–1:05 — The attack (live)
 > "Here's a priority-21 control loop — the kind that runs a brake or a motor. On
-> its own, it never misses a deadline."
+> its own, it holds its ~10 ms beat."
 
-Run `br-victim` alone → `0 missed deadlines, worst gap ~15 ms`.
+Run `br-victim` alone → `worst gap ~10 ms`.
 
-> "Now an **ordinary unprivileged user** — uid 1000, no special permissions —
-> starts a background task that just raises its own real-time priority and spins
-> on every CPU."
+> "Now an **ordinary user who has already dropped to an unprivileged uid** — 1000,
+> no special permissions — starts a background task that just raises its own
+> real-time priority and spins on every CPU."
 
 Run the victim + `br-hog 1000 63 4`. **Let the terminal visibly hang**, then show
-the result line: `attack: … missed_deadlines=1 worst_gap≈3200ms`.
+the result line: `attack: … worst_gap≈3635ms`.
 
-> "The control loop was frozen for **over three seconds** — by a user with no
-> privileges. On a car or an infusion pump, that's a safety incident. And it's
-> the image every QNX developer starts from."
+> "The control loop was frozen for **3.6 seconds** — by a process that had already
+> given up root. On QNX, dropping root is *not* containment: isolation is governed
+> by the security *type*, not the uid. And this is the image every QNX developer
+> starts from."
 
 ### 1:05–1:40 — Measure the blast radius
 > "Blast Radius measures this empirically. It drops a probe on the live target
@@ -64,26 +65,44 @@ then the hardened image booting.
 > "Same attack, hardened image."
 
 Run the hog on the hardened target → `thread setsched(63) failed` + victim
-`worst_gap ≈ 11 ms, 0 missed`.
+`worst_gap ≈ 37.5 ms`.
 
-> "The unprivileged process can't get high priority at all. Worst-case stall
-> drops from over three seconds to about eleven milliseconds — nearly **300×** —
-> measured on the same running system."
+> "The unprivileged process can't get high priority at all. Worst-case stall drops
+> from 3.6 seconds to 37.5 milliseconds — about **97×** — measured on the same
+> running system."
 
-Cut to `report/index.html`: the before/after timing bars (full red → a sliver of
-green), and the blast-radius map — the priority-ceiling tile flips from red
-"reachable" to amber "closed by hardening".
+Cut to `report/index.html`: the before/after scope (full red → a sliver of green),
+the score 33 → 20, and the **containment ledger** — proven, policy-pending,
+residual.
 
-> "Blast Radius: find what one bad process can reach on QNX, score it, and shrink
-> it — proven on the running system. You can point it at your own QNX target in
-> one command. It's the freedom-from-interference check QNX's safety customers
-> need, as a tool. Thanks."
+> "And here's the honest part that wins trust: Blast Radius never reports one rosy
+> number. The priority fix is *proven*, re-measured. The IPC and name-squatting
+> fixes are *policy-pending* — the secpol policy it generated closes them, but only
+> once you launch under the confined type. One channel is still *residual*. It even
+> **predicts** the hardened score on the host — 33 to 7 — with no image rebuild, so
+> you can gate a policy change in a pull request."
+
+Show `blastradius predict` (33 → 7) and `blastradius evidence` + `verify` (the
+hash-stamped bundle, "VERIFIED").
+
+> "Measure, predict, prove — with a hash-stamped ISO 26262 evidence bundle. That's
+> the freedom-from-interference check QNX's safety customers need."
+
+Show, for ~4 seconds, one command and its highlighted score banner:
+`scripts/audit.sh --host <your-board> --arch aarch64le`
+
+> "And it's not limited to our image — the probe measures live kernel state, so
+> one command audits *your own* QNX board, x86 or ARM, and hands you your score.
+> Point it at the system you actually ship. Thanks."
 
 ---
 
 **Shots to capture in advance** (so the live take is smooth):
-1. Stock attack result — the visible hang + the `~3200 ms` line.
+1. Stock attack result — the visible hang + the `~3635 ms` line.
 2. `blastradius scan` table on stock (grade C, priority ceiling OPEN).
 3. `blastradius harden` changelog.
-4. Hardened attack (`setsched(63) failed` + `~11 ms, 0 missed`).
-5. Slow scroll of `report/index.html` — dials, timing bars, before/after map.
+4. Hardened attack (`setsched(63) failed` + `~37.5 ms`).
+5. `blastradius predict` (33 → 7) and `blastradius evidence` + `verify` (VERIFIED).
+6. Slow scroll of `report/index.html` — scope, score, containment ledger, evidence.
+7. `scripts/audit.sh --host <board> --arch aarch64le` — the highlighted score
+   banner, proving the one-command "audit your own image" claim.

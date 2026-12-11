@@ -1,8 +1,9 @@
 # Codelab: Find and fix a real-time starvation hole in QNX 8.0
 
-**Time:** ~45 minutes · **Hardware:** none (QEMU) · **You will:** boot QNX 8.0,
-watch an unprivileged process freeze a real-time control loop, then close the
-hole with QNX’s own `procnto -P` and `secpol`, and prove the fix.
+**Time:** ~45 minutes (or ~10 for Step 7 alone, no QNX) · **Hardware:** none (QEMU)
+· **You will:** boot QNX 8.0, watch a process that has *already dropped root* freeze
+a real-time control loop, close the hole with QNX’s own `procnto -P` and `secpol`,
+prove the fix, then predict and certify it on the host.
 
 This is the exact exercise Blast Radius automates. Doing it by hand once makes
 the tool — and QNX’s isolation model — click.
@@ -74,12 +75,14 @@ Now, as an **unprivileged** user (uid 1000), start the hog mid-run:
 ssh -p 2222 root@127.0.0.1 '
   /data/home/qnxuser/br-victim 21 10 7 attack & V=$!
   sleep 2; /data/home/qnxuser/br-hog 1000 63 4 & wait $V'
-# attack: … missed_deadlines=3 worst_gap=3363.2ms
+# attack: … worst_gap=3635.4ms
 ```
 
-**An unprivileged process just froze a priority-21 loop for 3.4 seconds.** Why?
+**An unprivileged process just froze a priority-21 loop for 3.6 seconds.** Why?
 Because QNX lets unprivileged processes raise themselves to SCHED_FIFO **63** by
-default — far above the service band. The hog outranks every driver.
+default — far above the service band. The hog outranks every driver. Note it is
+already running at **uid 1000**: on QNX, dropping root is not containment —
+isolation is governed by the secpol *type*, not the uid.
 
 ## Step 5 — The fix: `procnto -P`
 
@@ -107,7 +110,7 @@ ssh -p 2522 root@127.0.0.1 '
 ```
 
 The hog **can no longer acquire priority 63**. Worst-case stall drops from
-3363 ms to ~47 ms.
+3,635 ms to ~37.5 ms — about **97×**.
 
 ## Step 6 — Go deeper: security policies
 
@@ -128,9 +131,38 @@ user_user1_t: channel_connect:devb_t,pipe_t     # 2 servers, not 14
               (no public_channel -> no name squatting)
 ```
 
+## Step 7 — Predict and certify (host only, no QNX needed)
+
+You don't have to rebuild an image to see whether a hardening change works. Predict
+the post-hardening blast radius on the host in milliseconds:
+
+```bash
+pip install -e host
+python -m blastradius predict --results report/results.json
+# Predicted blast radius: 33 -> 7/100 (grade B)
+#   proven closed  : priority_ceiling        (re-measured)
+#   policy-pending : ipc_reach, pathspace_gns (needs confined-type launch)
+#   residual open  : shmem_quota
+```
+
+Then emit a hash-stamped ISO 26262 freedom-from-interference evidence bundle, and
+verify it hasn't drifted:
+
+```bash
+python -m blastradius evidence --results report/results.json --out evidence.json
+python -m blastradius verify  --bundle evidence.json --results report/results.json
+# VERIFIED: bundle matches its inputs
+```
+
+That bundle — scans + prediction + ISO 26262 mapping + policy hash + reproduction
+command under one SHA-256 manifest — is the archivable artifact a safety assessor
+actually files.
+
 ## What you learned
 
-- QNX isolation is real, but the **default developer image is deliberately open**.
+- QNX isolation is real, but the **default developer image is deliberately open**,
+  and **dropping to an unprivileged uid does not contain a process** — the secpol
+  *type* does.
 - A single unprivileged process can violate real-time freedom-from-interference
   through the **priority ceiling** — and QNX gives you `procnto -P` and `secpol`
   to close it.

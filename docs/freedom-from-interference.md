@@ -53,6 +53,15 @@ Blast Radius probes is mapped to the one it violates:
    evidence cannot silently rot between releases — a config change that re-opens a
    timing or memory interference path fails the build. SARIF output lands the same
    findings in your security/compliance dashboard.
+4. **Archive a hash-stamped evidence bundle** (`blastradius evidence --out
+   evidence.json`): one self-describing artifact tying the scans, the containment
+   prediction, this ISO 26262 category mapping, the generated policy, and the
+   reproduction command together under a SHA-256 manifest. `blastradius verify`
+   re-checks it, so an assessor can confirm the evidence still matches its inputs
+   and nothing drifted since it was recorded.
+5. **Predict before you rebuild** (`blastradius predict`): evaluate a proposed
+   hardening's effect on the blast radius on the host, in milliseconds, so FFI
+   regressions are caught in review rather than after an image build.
 
 ## Roadmap: Adaptive Partitioning (APS) — the CPU-time lever
 
@@ -61,7 +70,7 @@ today:
 
 | Interference | QNX mechanism | Measured today? |
 |---|---|---|
-| Priority starvation | `procnto -P` priority ceiling | ✅ yes (the ~300× result) |
+| Priority starvation | `procnto -P` priority ceiling | ✅ yes (the ~97× result: 3,635 → 37.5 ms) |
 | Memory | MMU isolation, `--secure-procfs`, `MEM_PHYS`/`IO` abilities | ✅ yes |
 | Information exchange | secpol `channel_connect` / `public_channel` | ✅ yes |
 | **CPU-time budget** | **Adaptive Partitioning Scheduler (APS)** | 🔜 roadmap |

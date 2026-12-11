@@ -115,6 +115,26 @@
                 font-family:var(--mono);font-size:10px;color:var(--dim);padding:2px 4px;pointer-events:none}
   .scorenote{color:var(--dim);font-size:13.5px}
 
+  /* containment ledger: proven / policy-pending / residual */
+  .ledger{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  @media(max-width:720px){.ledger{grid-template-columns:1fr}}
+  .lcol{border:1px solid var(--edge);border-top-width:3px;border-radius:3px;padding:14px 16px;background:var(--panel2)}
+  .lcol.proven{border-top-color:var(--safe)} .lcol.policy{border-top-color:var(--warn)} .lcol.residual{border-top-color:var(--alarm)}
+  .lcol h3{margin:0;font-size:13px;font-weight:600;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+  .lcol h3 .n{font-family:var(--mono);font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+  .lcol.proven h3 .n{color:var(--safe)} .lcol.policy h3 .n{color:var(--warn)} .lcol.residual h3 .n{color:var(--alarm)}
+  .lcol .cap{font-family:var(--mono);font-size:10.5px;color:var(--dim);margin:5px 0 10px;line-height:1.45}
+  .lcol ul{margin:0;padding:0;list-style:none;font-size:13px}
+  .lcol li{padding:8px 0;border-top:1px solid var(--gridlo)}
+  .lcol li:first-child{border-top:0}
+  .lcol li .ch{font-weight:500}
+  .lcol li .bs{font-family:var(--mono);font-size:10.5px;color:var(--dim);display:block;margin-top:2px}
+  .lcol li.none{color:var(--dim);font-style:italic;border-top:0}
+  .diff .b-measured{color:var(--safe)} .diff .b-secpol-type{color:var(--warn)}
+  .diff .b-image{color:#7fb4ff} .diff .b-baseline{color:var(--dim)}
+  .diff .tag{font-family:var(--disp);font-size:10.5px;font-weight:600;text-transform:none;
+     border:1px solid currentColor;border-radius:3px;padding:0 6px;margin-left:8px;white-space:nowrap}
+
   /* findings log */
   .log{width:100%;border-collapse:collapse;font-size:13.5px}
   .log th{text-align:left;font-family:var(--mono);font-weight:500;font-size:11px;color:var(--dim);
@@ -155,7 +175,7 @@
     <div>
       <p class="plate">Blast&nbsp;Radius &mdash; QNX&nbsp;8.0 isolation auditor</p>
       <h1>An unprivileged process froze a safety loop for 3.6&nbsp;seconds.</h1>
-      <p class="lede">Measured live on the stock QNX&nbsp;8.0 image every developer builds with <code>mkqnximage</code>: a process with <b>no special permissions</b> starves a priority-21 control loop until it misses its deadline by seconds. This is that capture &mdash; and the one documented QNX setting that ends it.</p>
+      <p class="lede">Measured live on the stock QNX&nbsp;8.0 image every developer builds with <code>mkqnximage</code>: a process that has already <b>dropped to an unprivileged uid</b> still starves a priority-21 control loop for seconds &mdash; because on QNX, isolation is governed by <b>secpol type, not uid</b>. Dropping root does not contain you. This is that capture, the blast-radius score, the policy that closes the gap, and the freedom-from-interference evidence &mdash; measured, predicted, and hash-stamped.</p>
     </div>
     <div class="capmeta" id="capmeta"></div>
   </header>
@@ -199,6 +219,11 @@
     <div class="scorenote" id="score-note"></div>
   </div>
 
+  <div class="chan"><h2>Containment ledger</h2><span class="ref">C1</span><span class="fill"></span></div>
+  <p class="scorenote">Hardening closes different channels through different QNX mechanisms, and those carry different strength of evidence. Blast Radius never reports one rosy number &mdash; it splits the result into what is <b style="color:var(--safe)">proven</b>, what is <b style="color:var(--warn)">policy-pending</b> (the secpol policy closes it, but only once the element is launched <i>under the confined type</i> &mdash; a uid drop is not enough), and what is still <b style="color:var(--alarm)">residual</b>.</p>
+  <div class="ledger" id="ledger"></div>
+  <p class="scorenote" id="predict-note" style="margin-top:14px"></p>
+
   <div class="chan"><h2>Findings</h2><span class="ref">F1&ndash;F11</span><span class="fill"></span></div>
   <div class="inst" style="padding:14px 10px">
     <table class="log" id="log"><thead><tr>
@@ -212,6 +237,19 @@
   <div class="chan"><h2>Raw capture</h2><span class="ref">RAW</span><span class="fill"></span></div>
   <p class="scorenote">Nothing here is mocked. These are the probe's own lines, straight off the target &mdash; the same JSON this report is built from ships in the repository (<code>report/results.json</code>, <code>examples/</code>).</p>
   <pre class="raw" id="raw"></pre>
+
+  <div class="chan"><h2>Safety-case evidence bundle</h2><span class="ref">E1</span><span class="fill"></span></div>
+  <p class="scorenote">An assessor archives evidence, not web pages. <code>blastradius evidence</code> emits one self-describing, hash-stamped JSON that ties the scans, the containment prediction, the ISO&nbsp;26262 freedom-from-interference mapping, the generated policy, and the exact reproduction command into a single artifact with a SHA-256 manifest. <code>blastradius verify</code> re-checks it, so a reviewer can confirm nothing drifted between releases.</p>
+  <pre class="raw"><span class="s">$</span> python -m blastradius evidence --results report/results.json --out evidence.json
+  wrote evidence bundle -&gt; evidence.json
+  bundle digest: <span class="p">sha256:f3dda4b2&hellip;39eaa1</span>
+  stock 33 -&gt; predicted 7 (grade B); residual: shmem_quota
+<span class="s">$</span> python -m blastradius verify --bundle evidence.json --results report/results.json
+  [<span class="s">ok</span>  ] bundle digest    matches
+  [<span class="s">ok</span>  ] stock_scan       matches
+  [<span class="s">ok</span>  ] hardened_scan    matches
+  [<span class="s">ok</span>  ] timing           matches
+  <span class="s">VERIFIED: bundle matches its inputs</span></pre>
 
   <div class="chan"><h2>Reproduce this capture</h2><span class="ref">REPRO</span><span class="fill"></span></div>
   <p class="scorenote">This page was rebuilt from the committed capture by the same CLI an engineer runs &mdash; you can regenerate it in under a minute, with no QNX:</p>
@@ -494,6 +532,166 @@
       }
     ]
   },
+  "prediction": {
+    "stock_score": 33,
+    "predicted_score": 7,
+    "grade": "B",
+    "proven": [
+      "priority_ceiling"
+    ],
+    "policy_pending": [
+      "ipc_reach",
+      "pathspace_gns"
+    ],
+    "residual": [
+      "shmem_quota"
+    ],
+    "channels": [
+      {
+        "id": "priority_ceiling",
+        "title": "Real-time priority ceiling for this process",
+        "ffi": "Timing and execution",
+        "severity": 3,
+        "was_reachable": true,
+        "predicted_reachable": false,
+        "basis": "measured",
+        "basis_label": "measured on the hardened image",
+        "confidence": 3,
+        "measured": true,
+        "rationale": "procnto -P caps the unprivileged real-time priority ceiling at the scheduler; enforced for every process regardless of security type"
+      },
+      {
+        "id": "shmem_quota",
+        "title": "Unbounded shared-memory (RAM) allocation",
+        "ffi": "Timing and execution",
+        "severity": 2,
+        "was_reachable": true,
+        "predicted_reachable": true,
+        "basis": "residual",
+        "basis_label": "not closed by this hardening",
+        "confidence": 0,
+        "measured": false,
+        "rationale": "the generated policy does not yet cap /dev/shmem; set an RLIMIT or a size-limited tmpfs for untrusted types to close it"
+      },
+      {
+        "id": "proc_mem_read",
+        "title": "Read another process's address space via /proc",
+        "ffi": "Memory",
+        "severity": 3,
+        "was_reachable": false,
+        "predicted_reachable": false,
+        "basis": "baseline",
+        "basis_label": "already contained on stock",
+        "confidence": 3,
+        "measured": false,
+        "rationale": "--secure-procfs=yes restricts /proc/<pid> for every process"
+      },
+      {
+        "id": "signal_reach",
+        "title": "Send signals to other processes",
+        "ffi": "Exchange of information",
+        "severity": 2,
+        "was_reachable": false,
+        "predicted_reachable": false,
+        "basis": "baseline",
+        "basis_label": "already contained on stock",
+        "confidence": 3,
+        "measured": false,
+        "rationale": "--root=no gives services distinct uids, so cross-uid signalling is denied"
+      },
+      {
+        "id": "ipc_reach",
+        "title": "Connect to other servers' message channels",
+        "ffi": "Exchange of information",
+        "severity": 2,
+        "was_reachable": true,
+        "predicted_reachable": false,
+        "basis": "secpol-type",
+        "basis_label": "secpol type (needs confined-type launch)",
+        "confidence": 2,
+        "measured": false,
+        "rationale": "the confined type's channel_connect allow-list limits which servers it may reach; takes effect only when the element runs under that type"
+      },
+      {
+        "id": "pathspace_dev",
+        "title": "Register a resource-manager path under /dev",
+        "ffi": "Exchange of information",
+        "severity": 3,
+        "was_reachable": false,
+        "predicted_reachable": false,
+        "basis": "baseline",
+        "basis_label": "already contained on stock",
+        "confidence": 3,
+        "measured": false,
+        "rationale": "PATHSPACE is root-only"
+      },
+      {
+        "id": "pathspace_gns",
+        "title": "Register a global name other processes may open",
+        "ffi": "Exchange of information",
+        "severity": 2,
+        "was_reachable": true,
+        "predicted_reachable": false,
+        "basis": "secpol-type",
+        "basis_label": "secpol type (needs confined-type launch)",
+        "confidence": 2,
+        "measured": false,
+        "rationale": "the confined type omits the public_channel ability, so a global name cannot be squatted; takes effect only under that type"
+      },
+      {
+        "id": "phys_mem",
+        "title": "Map physical memory",
+        "ffi": "Memory",
+        "severity": 3,
+        "was_reachable": false,
+        "predicted_reachable": false,
+        "basis": "baseline",
+        "basis_label": "already contained on stock",
+        "confidence": 3,
+        "measured": false,
+        "rationale": "MEM_PHYS is root-only; the unprivileged element never had it"
+      },
+      {
+        "id": "io_priv",
+        "title": "Gain port I/O privilege",
+        "ffi": "Memory",
+        "severity": 3,
+        "was_reachable": false,
+        "predicted_reachable": false,
+        "basis": "baseline",
+        "basis_label": "already contained on stock",
+        "confidence": 3,
+        "measured": false,
+        "rationale": "the IO ability is root-only"
+      },
+      {
+        "id": "clock_set",
+        "title": "Set the system clock",
+        "ffi": "Timing and execution",
+        "severity": 2,
+        "was_reachable": false,
+        "predicted_reachable": false,
+        "basis": "baseline",
+        "basis_label": "already contained on stock",
+        "confidence": 3,
+        "measured": false,
+        "rationale": "CLOCKSET is root-only"
+      },
+      {
+        "id": "mem_lock",
+        "title": "Lock memory into RAM",
+        "ffi": "Timing and execution",
+        "severity": 1,
+        "was_reachable": false,
+        "predicted_reachable": false,
+        "basis": "baseline",
+        "basis_label": "already contained on stock",
+        "confidence": 3,
+        "measured": false,
+        "rationale": "MEM_LOCK is root-only / denied to the untrusted type"
+      }
+    ]
+  },
   "timing": {
     "victim_prio": 21,
     "period_ms": 10,
@@ -502,6 +700,8 @@
     "stock_missed": 2,
     "hardened_worst_ms": 37.5,
     "hardened_missed": 3,
+    "miss_threshold_ms": 20,
+    "note": "Headline is worst-case stall magnitude (3,635 ms vs 37.5 ms = ~97x), which is immune to host jitter. Under QEMU a few beats on either image exceed the 20 ms (2x period) miss threshold purely from host-scheduler jitter, so the raw miss COUNT is not the signal and is not comparable between images.",
     "stock_samples": [
       10.55,
       9.87,
@@ -1446,68 +1646,57 @@
   },
   "changelog": [
     {
+      "change": "procnto -P 20 (unprivileged priority ceiling)",
+      "closes": "priority_ceiling",
+      "basis": "measured",
+      "detail": "kernel-enforced at the scheduler for every process; re-measured on the hardened image: the hog's max priority dropped 63 -> 19 and the 3.6 s freeze became 37.5 ms"
+    },
+    {
       "change": "cap 'priority' ability of default to 0-20",
       "closes": "priority_ceiling",
-      "detail": "untrusted process can no longer exceed priority 20 (service band); defeats the FIFO-63 starvation attack"
+      "basis": "measured",
+      "detail": "secpol belt-and-braces on the kernel cap; untrusted types cannot request a priority above the service band"
     },
     {
-      "change": "default not granted 'public_channel' (left out of allow set)",
+      "change": "confined type 'user_user1_t' omits 'public_channel'",
       "closes": "pathspace_gns",
-      "detail": "untrusted type is denied public_channel by omission under secure mode"
+      "basis": "secpol-type",
+      "detail": "a process running under this type cannot name_attach a global name; realized when the element is launched under the type (a uid drop alone does not change type)"
     },
     {
-      "change": "default not granted 'mem_lock' (left out of allow set)",
+      "change": "confined type 'user_user1_t' limits 'channel_connect' to devb_t,pipe_t",
+      "closes": "ipc_reach",
+      "basis": "secpol-type",
+      "detail": "reach drops from 14 servers to 2; realized when the element runs under the confined type"
+    },
+    {
+      "change": "untrusted types not granted 'mem_lock'",
       "closes": "mem_lock",
-      "detail": "untrusted type is denied mem_lock by omission under secure mode"
+      "basis": "baseline",
+      "detail": "mem_lock is already root-only on stock; the policy keeps it denied to untrusted types"
     },
     {
-      "change": "cap 'priority' ability of user_root_t to 0-20",
-      "closes": "priority_ceiling",
-      "detail": "untrusted process can no longer exceed priority 20 (service band); defeats the FIFO-63 starvation attack"
+      "change": "image flag --secure-procfs=yes",
+      "closes": "proc_mem_read",
+      "basis": "image",
+      "detail": "restricts /proc/<pid>/as for every process; keeps cross-process memory read shut"
     },
     {
-      "change": "user_root_t not granted 'public_channel' (left out of allow set)",
-      "closes": "pathspace_gns",
-      "detail": "untrusted type is denied public_channel by omission under secure mode"
-    },
-    {
-      "change": "user_root_t not granted 'mem_lock' (left out of allow set)",
-      "closes": "mem_lock",
-      "detail": "untrusted type is denied mem_lock by omission under secure mode"
-    },
-    {
-      "change": "cap 'priority' ability of user_user1_t to 0-20",
-      "closes": "priority_ceiling",
-      "detail": "untrusted process can no longer exceed priority 20 (service band); defeats the FIFO-63 starvation attack"
-    },
-    {
-      "change": "user_user1_t not granted 'public_channel' (left out of allow set)",
-      "closes": "pathspace_gns",
-      "detail": "untrusted type is denied public_channel by omission under secure mode"
-    },
-    {
-      "change": "user_user1_t not granted 'mem_lock' (left out of allow set)",
-      "closes": "mem_lock",
-      "detail": "untrusted type is denied mem_lock by omission under secure mode"
+      "change": "image flag --root=no",
+      "closes": "signal_reach",
+      "basis": "image",
+      "detail": "services drop root and run as distinct uids, so cross-uid signalling is denied"
     },
     {
       "change": "image flag --secpol=secure",
       "closes": "-",
-      "detail": "enforce the policy (vs. generate/none)"
-    },
-    {
-      "change": "image flag --root=no",
-      "closes": "-",
-      "detail": "services drop root after start-up (shrinks signal_reach & privilege ops)"
-    },
-    {
-      "change": "image flag --secure-procfs=yes",
-      "closes": "-",
-      "detail": "restrict /proc/<pid> - closes proc_mem_read"
+      "basis": "image",
+      "detail": "enforce the generated policy (vs. generate/none)"
     },
     {
       "change": "image flag --aslr=yes",
       "closes": "-",
+      "basis": "image",
       "detail": "address-space layout randomisation"
     }
   ],
@@ -1633,10 +1822,10 @@ document.getElementById('scope-desc').textContent =
 document.getElementById('reads').innerHTML = (t.stock_worst_ms!=null)?
   `<div class="read bad" id="readS"><div class="k">Stock image &mdash; worst stall</div>
      <div class="v"><span id="rvS">${t.stock_worst_ms.toFixed(0)}</span><span class="u"> ms</span></div>
-     <div class="sub">${t.stock_missed??'?'} deadline(s) missed</div></div>
+     <div class="sub">one wake arrived ${(t.stock_worst_ms/1000).toFixed(1)} s late on a ${t.period_ms??10} ms loop</div></div>
    <div class="read good" id="readH"><div class="k">Hardened image (procnto -P ${t.priority_cap??20})</div>
      <div class="v"><span id="rvH">${(t.hardened_worst_ms??0).toFixed(1)}</span><span class="u"> ms</span></div>
-     <div class="sub">hog denied priority 63; residual is QEMU host jitter</div></div>`
+     <div class="sub">hog denied priority 63; worst beat is QEMU host jitter, not starvation</div></div>`
   :`<div class="read">timing capture not run</div>`;
 
 // initial draw + one authentic settling motion on the big readings
@@ -1716,11 +1905,37 @@ document.querySelector('#log tbody').innerHTML = D.stock.findings.map((f,i)=>{
     <td class="fix">${esc(f.fix)}</td>
   </tr>`}).join('');
 
-/* ---- changelog as a config diff ---- */
+/* ---- containment ledger: proven / policy-pending / residual ---- */
+(function(){
+  const P=D.prediction; if(!P){return;}
+  const byId=Object.fromEntries(P.channels.map(c=>[c.id,c]));
+  const cell=(ids, cls, head, cap)=>{
+    const items = ids.length ? ids.map(id=>{const c=byId[id]||{};
+      return `<li><span class="ch">${esc(c.title||id)}</span><span class="bs">${esc(c.basis_label||'')}</span></li>`;}).join('')
+      : `<li class="none">none</li>`;
+    return `<div class="lcol ${cls}"><h3><span>${head}</span><span class="n">${ids.length}</span></h3>
+      <div class="cap">${cap}</div><ul>${items}</ul></div>`;
+  };
+  document.getElementById('ledger').innerHTML =
+    cell(P.proven,'proven','Proven closed','kernel / image flag, re-measured on the hardened image')+
+    cell(P.policy_pending,'policy','Policy-pending','secpol type closes it &mdash; launch the element under the confined type')+
+    cell(P.residual,'residual','Residual open','not yet closed by the generated hardening');
+  document.getElementById('predict-note').innerHTML =
+    `Predicted blast-radius score if the generated policy is applied and the untrusted element runs under the confined type: `+
+    `<b class="mono" style="color:var(--safe)">${P.stock_score} &rarr; ${P.predicted_score}</b> (grade ${esc(P.grade)}). `+
+    `Computed on the host by <code>blastradius predict</code> &mdash; no image rebuild, so it runs in a pull request. `+
+    `The priority channel is confirmed by re-measurement; the secpol closures are predicted from the generated policy and flagged until a confined-type scan confirms them.`;
+})();
+
+/* ---- changelog as a config diff, coloured by enforcement basis ---- */
+const BASIS_TAG={measured:'proven',"secpol-type":'policy-pending',image:'image flag',baseline:'baseline'};
 document.getElementById('diff').innerHTML = (D.changelog||[]).map(c=>{
   const closes = c.closes && c.closes!=='-';
-  return `<div class="row"><div class="${closes?'g':'m'}">${closes?'+':'~'}</div>
-    <div class="c"><code>${esc(c.change)}</code>${closes?` <span class="closes">&rarr; closes ${esc(c.closes)}</span>`:''}
+  const b = c.basis||'image';
+  const tag = BASIS_TAG[b]||b;
+  return `<div class="row"><div class="${b==='measured'?'g':'m'}">${b==='measured'?'+':'~'}</div>
+    <div class="c"><code>${esc(c.change)}</code>${closes?` <span class="closes">&rarr; ${esc(c.closes)}</span>`:''}
+      <span class="tag b-${esc(b)}">${esc(tag)}</span>
       <div class="why">${esc(c.detail)}</div></div></div>`;
 }).join('');
 
@@ -1734,19 +1949,21 @@ document.getElementById('diff').innerHTML = (D.changelog||[]).map(c=>{
   L.push('');
   L.push(`<span class="s">$</span> sh attack.sh ${t.victim_prio??21} 63   <span class="p"># priority-${t.victim_prio??21} loop vs unprivileged FIFO-63 hog</span>`);
   if(t.stock_worst_ms!=null)
-    L.push(`  <span class="a">attack</span>:   period=${t.period_ms}ms worst_gap=${t.stock_worst_ms}ms missed_deadlines=${t.stock_missed}`);
+    L.push(`  <span class="a">attack</span>:   period=${t.period_ms}ms worst_gap=${t.stock_worst_ms}ms  <span class="p"># the freeze</span>`);
   if(t.hardened_worst_ms!=null)
-    L.push(`  <span class="s">hardened</span>: period=${t.period_ms}ms worst_gap=${t.hardened_worst_ms}ms missed_deadlines=${t.hardened_missed}  (hog denied FIFO 63)`);
+    L.push(`  <span class="s">hardened</span>: period=${t.period_ms}ms worst_gap=${t.hardened_worst_ms}ms  (hog denied FIFO 63)`);
+  L.push(`  <span class="p"># signal = worst-stall magnitude (${Math.round(t.stock_worst_ms/Math.max(t.hardened_worst_ms,0.1))}x). The &gt;${t.miss_threshold_ms??20}ms miss COUNT is host jitter under QEMU, not comparable between images.</span>`);
   const ss=t.stock_samples||[];
   if(ss.length) L.push(`  t.samples[${ss.length}] ms: ${ss.slice(0,10).map(v=>v.toFixed(1)).join(', ')}, ...  peak ${Math.max(...ss).toFixed(0)}`);
   document.getElementById('raw').innerHTML = L.join('\n');
 })();
 
 document.getElementById('foot').innerHTML =
-  `Every value on this page was measured on a running QNX&nbsp;8.0 target under QEMU &mdash; no simulation. `+
-  `Each channel is mapped to the ISO&nbsp;26262 freedom-from-interference category it violates, so the `+
-  `capture reads as evidence for a safety case, not just a security scan. `+
-  `Blast Radius measures containment; it does not certify it.`;
+  `The scans and the timing trace were measured on a running QNX&nbsp;8.0 target under QEMU &mdash; no simulation. `+
+  `Closures are labelled by evidence: <b style="color:var(--safe)">proven</b> means re-measured on the hardened image; `+
+  `<b style="color:var(--warn)">policy-pending</b> means the generated secpol policy closes it once the element runs under the confined type. `+
+  `Each channel is mapped to the ISO&nbsp;26262 freedom-from-interference category it violates, so the capture reads as safety-case evidence, not just a security scan. `+
+  `Blast Radius measures and predicts containment, and stamps the evidence &mdash; it does not certify it.`;
 </script>
 </body>
 </html>

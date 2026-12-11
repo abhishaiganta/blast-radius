@@ -2,6 +2,37 @@
 
 A running record of what's built, decided, and still open. Newest at top.
 
+## 2026-12-11 — "Runs on your own image" finalization (DONE)
+
+Verified end-to-end that Blast Radius is a genuine general-purpose auditor, not a
+staged demo, and made the bring-your-own-image path first-class.
+
+- [x] **Confirmed the probe measures live kernel state, not our config.** Re-read
+      `br_probe.c`: every channel is a real syscall against whatever target it lands
+      on — `pthread_setschedparam` sweeps the reachable priority, it walks the real
+      `/proc` via `devctl(DCMD_PROC_STATUS/INFO)`, real `ConnectAttach`, real
+      `mmap_device_memory`/`ThreadCtl`/`mlockall`. Nothing reads our image. The
+      "stock" image is just the literal `mkqnximage --secpol=no` default every new
+      QNX dev gets — the real out-of-box posture, not a contrived victim. So the
+      answer to "can a judge run it on their own image?" is yes, and that's the point.
+- [x] **Added `target/probes/Makefile`** — `make ARCH=x86_64|aarch64le OUT=…`
+      builds br-probe/hog/victim for the target CPU. Real embedded QNX is mostly
+      ARM, and the docs previously only showed x86_64; this unblocks a judge with an
+      ARM board. (Tabs verified; GNU make.)
+- [x] **Added `scripts/audit.sh`** — one command to audit ANY reachable QNX target:
+      build the probe for the chosen arch, upload+scan live (uid 1000), write
+      scan.json + SARIF, optional `predict` (with a policy) and `--fail-over` gate.
+      No mkqnximage, no bundled image. Defaults the remote probe to `/tmp` so it
+      works on images without `/data/home/qnxuser`. `bash -n` clean.
+- [x] **Docs threaded the general-purpose framing:** README (two own-image sections
+      now show `make`/ARM + the `audit.sh` one-liner + the `--probe /tmp` note; repo
+      layout updated), why-different.md (new differentiator #7: "runs on *your*
+      image, not a fixed demo"), devpost.md ("built to be used" rewritten around
+      live-state/any-arch/one-command; `qcc` → `make`; aarch64 moved out of
+      "what's next" since the probe now cross-compiles for it).
+- [x] Re-verified: 14/14 tests, score 33, predict 33→7, evidence digest + verify
+      VERIFIED. Report unchanged (already carries the own-image note + ledger).
+
 ## 2026-12-10 — Design overhaul (de-"AI-slop") + sharpened winning point
 
 Studied the judging (4 equally-weighted axes: tech/QNX use, design & completeness,
@@ -185,6 +216,44 @@ mode. So we measure what a global knob closes (the priority ceiling — the
 high-severity channel that drives the 300× result) and **document** the secpol
 policy layer in `docs/secpol.md`, rather than overstating the score.
 
+## 2026-12-10 — Novelty pivot: measure → predict → prove (DONE)
+
+Prior-art check (read competitors' source): the "QNX isolation auditor" space is
+crowded (siege-qnx, Tail-Hunter, secpol-audit, qnx-guard, QNXLens, …). Repositioned
+Blast Radius on what is genuinely ours and reframed the whole product around the
+real, measured insight.
+
+- **New thesis (true, measured): on QNX, dropping to an unprivileged uid is NOT
+  containment** — isolation is governed by the secpol *type*, not the uid. A uid-1000
+  process still freezes the loop and reaches 14/20 servers. Now the hero of README,
+  report, devpost, video.
+- **New module `predict.py` + `blastradius predict`** — host-side containment
+  what-if: predicts the post-hardening score with no image rebuild, labelling every
+  channel by enforcement basis (measured / kernel / image / secpol-type / residual).
+  Shipped result: **33 → 7**.
+- **New module `evidence.py` + `blastradius evidence` / `verify`** — hash-stamped
+  ISO 26262 FFI evidence bundle (scans + prediction + ISO mapping + policy hash +
+  reproduction, under a SHA-256 manifest) with a drift-detecting verifier.
+- **Report overhaul:** added the **containment ledger** (proven / policy-pending /
+  residual) and an evidence-bundle section; hero reframed to the uid-insight.
+- **Honesty fixes (credibility):** (1) killed the false "~300× fewer missed
+  deadlines" claim — the committed capture is **3,635 ms → 37.5 ms = ~97×**, and
+  hardened actually has *more* sub-threshold host-jitter beats, so worst-stall
+  *magnitude* (not miss count) is the headline everywhere now; (2) fixed the report
+  changelog that visually claimed to close `pathspace_gns`/`mem_lock` while the
+  hardened scan showed them open — now rendered as policy-pending with its basis;
+  (3) `results.json` changelog annotated with `basis` per change.
+- **Tests:** 9 → **14/14** (added predict basis/score + evidence digest/verify/drift).
+- **New doc `docs/why-different.md`** — honest prior-art comparison table.
+- Standardised every doc number to the committed capture (97×, 3,635/37.5, 33→20→7).
+
+> Note: the 2026-12-10 "Measurement, report, publish" entry above quotes an earlier
+> run (3189 ms / ~300×); the committed `report/results.json` is the current capture
+> (3,635 → 37.5 ms = ~97×). The confined-launch item it marked "abandoned" is now
+> handled honestly by the predict/ledger model (policy-pending), not by overstating.
+
 ## Still open (user actions)
+- Change the GitHub repo "About" description (remove "~300x fewer missed deadlines";
+  use "measure, predict & prove containment on QNX 8.0; ~97× smaller worst-case stall").
 - Record the <3-min demo video (`docs/video-script.md`).
 - Submit on Devpost by **2026-12-15 11:00 PST** (`docs/devpost.md`).

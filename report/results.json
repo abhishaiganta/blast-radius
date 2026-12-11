@@ -245,6 +245,8 @@
     "stock_missed": 2,
     "hardened_worst_ms": 37.5,
     "hardened_missed": 3,
+    "miss_threshold_ms": 20,
+    "note": "Headline is worst-case stall magnitude (3,635 ms vs 37.5 ms = ~97x), which is immune to host jitter. Under QEMU a few beats on either image exceed the 20 ms (2x period) miss threshold purely from host-scheduler jitter, so the raw miss COUNT is not the signal and is not comparable between images.",
     "stock_samples": [
       10.55,
       9.87,
@@ -1189,68 +1191,57 @@
   },
   "changelog": [
     {
+      "change": "procnto -P 20 (unprivileged priority ceiling)",
+      "closes": "priority_ceiling",
+      "basis": "measured",
+      "detail": "kernel-enforced at the scheduler for every process; re-measured on the hardened image: the hog's max priority dropped 63 -> 19 and the 3.6 s freeze became 37.5 ms"
+    },
+    {
       "change": "cap 'priority' ability of default to 0-20",
       "closes": "priority_ceiling",
-      "detail": "untrusted process can no longer exceed priority 20 (service band); defeats the FIFO-63 starvation attack"
+      "basis": "measured",
+      "detail": "secpol belt-and-braces on the kernel cap; untrusted types cannot request a priority above the service band"
     },
     {
-      "change": "default not granted 'public_channel' (left out of allow set)",
+      "change": "confined type 'user_user1_t' omits 'public_channel'",
       "closes": "pathspace_gns",
-      "detail": "untrusted type is denied public_channel by omission under secure mode"
+      "basis": "secpol-type",
+      "detail": "a process running under this type cannot name_attach a global name; realized when the element is launched under the type (a uid drop alone does not change type)"
     },
     {
-      "change": "default not granted 'mem_lock' (left out of allow set)",
+      "change": "confined type 'user_user1_t' limits 'channel_connect' to devb_t,pipe_t",
+      "closes": "ipc_reach",
+      "basis": "secpol-type",
+      "detail": "reach drops from 14 servers to 2; realized when the element runs under the confined type"
+    },
+    {
+      "change": "untrusted types not granted 'mem_lock'",
       "closes": "mem_lock",
-      "detail": "untrusted type is denied mem_lock by omission under secure mode"
+      "basis": "baseline",
+      "detail": "mem_lock is already root-only on stock; the policy keeps it denied to untrusted types"
     },
     {
-      "change": "cap 'priority' ability of user_root_t to 0-20",
-      "closes": "priority_ceiling",
-      "detail": "untrusted process can no longer exceed priority 20 (service band); defeats the FIFO-63 starvation attack"
+      "change": "image flag --secure-procfs=yes",
+      "closes": "proc_mem_read",
+      "basis": "image",
+      "detail": "restricts /proc/<pid>/as for every process; keeps cross-process memory read shut"
     },
     {
-      "change": "user_root_t not granted 'public_channel' (left out of allow set)",
-      "closes": "pathspace_gns",
-      "detail": "untrusted type is denied public_channel by omission under secure mode"
-    },
-    {
-      "change": "user_root_t not granted 'mem_lock' (left out of allow set)",
-      "closes": "mem_lock",
-      "detail": "untrusted type is denied mem_lock by omission under secure mode"
-    },
-    {
-      "change": "cap 'priority' ability of user_user1_t to 0-20",
-      "closes": "priority_ceiling",
-      "detail": "untrusted process can no longer exceed priority 20 (service band); defeats the FIFO-63 starvation attack"
-    },
-    {
-      "change": "user_user1_t not granted 'public_channel' (left out of allow set)",
-      "closes": "pathspace_gns",
-      "detail": "untrusted type is denied public_channel by omission under secure mode"
-    },
-    {
-      "change": "user_user1_t not granted 'mem_lock' (left out of allow set)",
-      "closes": "mem_lock",
-      "detail": "untrusted type is denied mem_lock by omission under secure mode"
+      "change": "image flag --root=no",
+      "closes": "signal_reach",
+      "basis": "image",
+      "detail": "services drop root and run as distinct uids, so cross-uid signalling is denied"
     },
     {
       "change": "image flag --secpol=secure",
       "closes": "-",
-      "detail": "enforce the policy (vs. generate/none)"
-    },
-    {
-      "change": "image flag --root=no",
-      "closes": "-",
-      "detail": "services drop root after start-up (shrinks signal_reach & privilege ops)"
-    },
-    {
-      "change": "image flag --secure-procfs=yes",
-      "closes": "-",
-      "detail": "restrict /proc/<pid> - closes proc_mem_read"
+      "basis": "image",
+      "detail": "enforce the generated policy (vs. generate/none)"
     },
     {
       "change": "image flag --aslr=yes",
       "closes": "-",
+      "basis": "image",
       "detail": "address-space layout randomisation"
     }
   ]
