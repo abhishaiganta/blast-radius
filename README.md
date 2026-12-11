@@ -48,7 +48,7 @@ re-measures to prove the fix — a **~100× reduction in worst-case stall** (the
 freeze is always multi-second; the hardened case is always tens of ms, with the
 exact figures measured live each run and shown in the report's raw capture).
 
-![Blast Radius report: before/after containment scores, the 3189 ms→10.5 ms timing collapse, and the stock→hardened channel map](docs/report-screenshot.jpg)
+![Blast Radius report: the measured 3,635 ms freeze on the stock image, the interactive stock/hardened scope, and the before/after blast-radius map](docs/report-screenshot.jpg)
 
 ## Why this matters, and why QNX specifically
 

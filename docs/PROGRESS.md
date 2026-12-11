@@ -2,6 +2,33 @@
 
 A running record of what's built, decided, and still open. Newest at top.
 
+## 2026-12-10 — Design overhaul (de-"AI-slop") + sharpened winning point
+
+Studied the judging (4 equally-weighted axes: tech/QNX use, design & completeness,
+impact, innovation) and pulled design guidance from the Anthropic frontend article,
+the taste-skill, vercel web-design-guidelines, and the image-to-code skill. Then
+re-executed the report so it reads as a real instrument, not a generated page.
+
+- [x] **Off the AI-default fonts.** The report used Space Grotesk — which the
+      Anthropic article explicitly names as a *current* AI-convergence tell.
+      Switched to **IBM Plex** (Sans + Condensed for the engineering-nameplate
+      hero, Mono for the instrument readouts): a real technical typeface, coherent
+      one-family system.
+- [x] **Removed the generated-page tells:** ALL-CAPS tracked labels → sentence
+      case; middle-dot meta strings ("A · B · C") → a clean key/value status
+      readout; kept red/green only because they are *domain-semantic* (alarm vs
+      contained), not decoration; warm near-black ground, not #000.
+- [x] **Hero leads with the undeniable claim** ("An unprivileged process froze a
+      safety loop for 3.6 seconds") in a condensed display face, with the live
+      interactive scope as the proof directly under it. One bold moment; quiet
+      everywhere else. Generous vertical rhythm (72px section gaps, ≤62ch lines).
+- [x] **New "Reproduce this capture" section** closes the loop claim → proof →
+      verify-it-yourself: the exact no-QNX commands, plus the real product point
+      that the probe is **non-destructive / safe to run on a live system** (unlike
+      a pentest). This is the credibility differentiator for judges reviewing 1000s.
+- [x] Refreshed the README screenshot to the new design; fixed stale caption
+      numbers. 9/9 tests still pass; no console errors; live site redeploys on push.
+
 ## 2026-12-10 — Interactive report + live hosting + install fix (stand-out pass)
 
 Making it instantly tryable by a judge and more alive, without faking anything.

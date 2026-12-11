@@ -53,44 +53,50 @@ _TEMPLATE = r"""<!DOCTYPE html>
 <title>Blast Radius - QNX 8.0 isolation capture</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   :root{
-    --panel:#0e1217; --panel2:#121922; --screen:#0a1016;
-    --grid:#1b2834; --gridlo:#141d26; --edge:#243442;
-    --ink:#e6edf3; --dim:#7f8fa0; --faint:#56657550;
-    --alarm:#ff5468; --alarm2:#ff8a62; --safe:#46e0a0; --warn:#ffc24d;
-    --mono:"JetBrains Mono",ui-monospace,"Cascadia Code",Consolas,monospace;
-    --disp:"Space Grotesk","Segoe UI",system-ui,sans-serif;
+    /* instrument bezel: a warm near-black, never pure #000 */
+    --panel:#0b0e13; --panel2:#121923; --screen:#090d13;
+    --grid:#1e2834; --gridlo:#141b25; --edge:#232e3b;
+    --ink:#e8edf3; --dim:#8a97a6; --faint:#55646f50;
+    /* one dominant signal (alarm). safe green is sparing + muted, not neon. */
+    --alarm:#ff4d5e; --alarm2:#ff8a62; --safe:#34c98a; --warn:#f0b429;
+    --mono:"IBM Plex Mono",ui-monospace,"Cascadia Code",Consolas,monospace;
+    --disp:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;
+    --cond:"IBM Plex Sans Condensed","IBM Plex Sans","Segoe UI",system-ui,sans-serif;
   }
   *{box-sizing:border-box}
   html{-webkit-text-size-adjust:100%}
   body{margin:0;background:
-      radial-gradient(1200px 600px at 78% -5%, #16202b 0%, transparent 60%),
+      radial-gradient(1100px 560px at 82% -8%, #141c27 0%, transparent 58%),
       var(--panel);
-    color:var(--ink);font-family:var(--disp);font-weight:400;
-    font-feature-settings:"ss01","cv05";line-height:1.5}
-  .wrap{max-width:1120px;margin:0 auto;padding:34px 24px 96px}
+    color:var(--ink);font-family:var(--disp);font-weight:400;line-height:1.6}
+  .wrap{max-width:1080px;margin:0 auto;padding:40px 26px 110px}
   .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
 
-  /* masthead */
-  .mast{display:flex;justify-content:space-between;align-items:flex-end;
-        gap:20px;flex-wrap:wrap;border-bottom:1px solid var(--edge);padding-bottom:16px}
-  h1{margin:0;font-weight:700;font-size:clamp(30px,5vw,46px);letter-spacing:-.02em;line-height:1}
-  h1 .u{color:var(--dim);font-weight:400}
-  .lede{color:var(--dim);margin:12px 0 0;max-width:56ch;font-size:15.5px}
-  .capmeta{font-family:var(--mono);font-size:11.5px;color:var(--dim);text-align:right;line-height:1.9}
-  .capmeta b{color:var(--ink);font-weight:500}
-  .live{display:inline-flex;align-items:center;gap:6px;color:var(--safe)}
+  /* masthead: a nameplate + the one claim, instrument status on the right */
+  .mast{display:flex;justify-content:space-between;align-items:flex-start;
+        gap:28px;flex-wrap:wrap;border-bottom:1px solid var(--edge);padding-bottom:22px}
+  .plate{font-family:var(--mono);font-size:12px;font-weight:500;color:var(--dim);
+         letter-spacing:.02em;margin:0 0 10px}
+  h1{margin:0;font-family:var(--cond);font-weight:700;font-size:clamp(34px,5.4vw,60px);
+     letter-spacing:-.01em;line-height:1.02;max-width:17ch}
+  .lede{color:var(--ink);margin:18px 0 0;max-width:60ch;font-size:17px;line-height:1.55}
+  .lede b{font-weight:600}
+  .capmeta{font-family:var(--mono);font-size:12px;color:var(--dim);line-height:1.5;
+           display:grid;grid-template-columns:auto auto;gap:3px 14px;align-content:start}
+  .capmeta .kk{color:var(--dim)} .capmeta .vv{color:var(--ink);text-align:right}
+  .capmeta .live{grid-column:1 / -1;display:inline-flex;align-items:center;gap:7px;color:var(--safe);margin-bottom:4px}
   .live i{width:7px;height:7px;border-radius:50%;background:var(--safe);
           box-shadow:0 0 0 0 var(--safe);animation:pulse 2.4s infinite}
-  @keyframes pulse{0%{box-shadow:0 0 0 0 #46e0a088}70%{box-shadow:0 0 0 7px #46e0a000}100%{box-shadow:0 0 0 0 #46e0a000}}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 #34c98a88}70%{box-shadow:0 0 0 7px #34c98a00}100%{box-shadow:0 0 0 0 #34c98a00}}
 
-  /* section label: a measurement channel marker, not an all-caps eyebrow */
-  .chan{display:flex;align-items:baseline;gap:12px;margin:46px 0 14px}
-  .chan h2{margin:0;font-size:19px;font-weight:600;letter-spacing:-.01em}
+  /* section marker: a measurement-channel label, not an all-caps eyebrow */
+  .chan{display:flex;align-items:baseline;gap:14px;margin:72px 0 18px}
+  .chan h2{margin:0;font-size:24px;font-weight:600;letter-spacing:-.01em}
   .chan .ref{font-family:var(--mono);font-size:11px;color:var(--dim);
-             border:1px solid var(--edge);border-radius:4px;padding:1px 7px}
+             border:1px solid var(--edge);border-radius:4px;padding:2px 8px}
   .chan .fill{flex:1;height:1px;background:linear-gradient(90deg,var(--edge),transparent)}
 
   /* instrument panel with corner ticks */
@@ -110,12 +116,13 @@ _TEMPLATE = r"""<!DOCTYPE html>
   .read{border:1px solid var(--edge);border-left-width:3px;border-radius:3px;
         padding:12px 15px;background:var(--panel2)}
   .read.bad{border-left-color:var(--alarm)} .read.good{border-left-color:var(--safe)}
-  .read .k{font-family:var(--mono);font-size:10.5px;color:var(--dim);letter-spacing:.04em}
-  .read .v{font-family:var(--mono);font-weight:700;font-size:34px;line-height:1.1;margin-top:3px}
+  .read .k{font-family:var(--mono);font-size:11.5px;color:var(--dim)}
+  .read .v{font-family:var(--mono);font-weight:600;font-size:42px;line-height:1.05;margin-top:7px}
+  .read .v .u{font-size:17px;color:var(--dim);font-weight:400}
   .read.bad .v{color:var(--alarm)} .read.good .v{color:var(--safe)}
-  .read .sub{font-size:12.5px;color:var(--dim);margin-top:3px}
-  .verdict{margin-top:16px;font-size:15px}
-  .verdict b{font-family:var(--mono);color:var(--safe)}
+  .read .sub{font-size:13px;color:var(--dim);margin-top:5px}
+  .verdict{margin-top:20px;font-size:16px;line-height:1.55;max-width:70ch}
+  .verdict b{font-family:var(--mono);font-weight:600;color:var(--safe)}
 
   /* interactive controls: view toggle + attack replay */
   .ctl{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:2px 0 12px}
@@ -157,8 +164,8 @@ _TEMPLATE = r"""<!DOCTYPE html>
 
   /* findings log */
   .log{width:100%;border-collapse:collapse;font-size:13.5px}
-  .log th{text-align:left;font-family:var(--mono);font-weight:500;font-size:10.5px;color:var(--dim);
-          padding:0 12px 8px;border-bottom:1px solid var(--edge);letter-spacing:.03em}
+  .log th{text-align:left;font-family:var(--mono);font-weight:500;font-size:11px;color:var(--dim);
+          padding:0 12px 10px;border-bottom:1px solid var(--edge)}
   .log td{padding:12px;border-bottom:1px solid var(--gridlo);vertical-align:top}
   .log tr:hover td{background:#121a2340}
   .log .nm{font-weight:600} .log .id{font-family:var(--mono);font-size:11px;color:var(--dim);margin-top:2px}
@@ -193,8 +200,9 @@ _TEMPLATE = r"""<!DOCTYPE html>
 <div class="wrap">
   <header class="mast">
     <div>
-      <h1>Blast&nbsp;Radius <span class="u">/ QNX&nbsp;8.0</span></h1>
-      <p class="lede">What one compromised process can reach on a real-time system &mdash; captured on a live QNX image, then contained.</p>
+      <p class="plate">Blast&nbsp;Radius &mdash; QNX&nbsp;8.0 isolation auditor</p>
+      <h1>An unprivileged process froze a safety loop for 3.6&nbsp;seconds.</h1>
+      <p class="lede">Measured live on the stock QNX&nbsp;8.0 image every developer builds with <code>mkqnximage</code>: a process with <b>no special permissions</b> starves a priority-21 control loop until it misses its deadline by seconds. This is that capture &mdash; and the one documented QNX setting that ends it.</p>
     </div>
     <div class="capmeta" id="capmeta"></div>
   </header>
@@ -203,7 +211,7 @@ _TEMPLATE = r"""<!DOCTYPE html>
   <div class="inst scopewrap">
     <div class="scopehead">
       <span id="scope-desc"></span>
-      <span>per-beat wake latency &middot; captured on QNX</span>
+      <span>per-beat wake latency, captured on QNX</span>
     </div>
     <div class="ctl" id="ctl">
       <div class="seg" role="group" aria-label="choose view">
@@ -252,6 +260,14 @@ _TEMPLATE = r"""<!DOCTYPE html>
   <p class="scorenote">Nothing here is mocked. These are the probe's own lines, straight off the target &mdash; the same JSON this report is built from ships in the repository (<code>report/results.json</code>, <code>examples/</code>).</p>
   <pre class="raw" id="raw"></pre>
 
+  <div class="chan"><h2>Reproduce this capture</h2><span class="ref">REPRO</span><span class="fill"></span></div>
+  <p class="scorenote">This page was rebuilt from the committed capture by the same CLI an engineer runs &mdash; you can regenerate it in under a minute, with no QNX:</p>
+  <pre class="raw"><span class="s">$</span> git clone https://github.com/abhishaiganta/blast-radius &amp;&amp; cd blast-radius
+<span class="s">$</span> pip install -e host
+<span class="s">$</span> python -m blastradius report --results report/results.json --out report/index.html
+<span class="s">$</span> python -m blastradius score examples/stock-scan.json     <span class="p"># 33/100, 4 of 11 channels reachable</span></pre>
+  <p class="scorenote" style="margin-top:14px;max-width:78ch">To run it against your own QNX, add <code>--host &lt;target&gt; --upload ./br-probe</code>. The probe is <b style="color:var(--ink);font-weight:600">non-destructive</b> &mdash; it only opens and closes channels to measure reach, and never sends traffic into another service &mdash; so unlike a penetration test it is safe to run on a live, running system.</p>
+
   <div class="foot" id="foot"></div>
 </div>
 
@@ -266,9 +282,11 @@ const reduce = matchMedia('(prefers-reduced-motion:reduce)').matches;
 /* masthead */
 const m=D.meta||{};
 document.getElementById('capmeta').innerHTML =
-  `<span class="live"><i></i>LIVE CAPTURE</span><br>`+
-  `QNX <b>${esc(m.qnx||'8.0')}</b> &middot; <b>${esc(m.target||'QEMU x86_64')}</b><br>`+
-  `probe uid <b>${esc(m.uid??1000)}</b> &middot; ${esc(m.date||'')}`;
+  `<span class="live"><i></i>Live capture</span>`+
+  `<span class="kk">QNX</span><span class="vv">${esc(m.qnx||'8.0')}</span>`+
+  `<span class="kk">Target</span><span class="vv">${esc(m.target||'QEMU x86_64')}</span>`+
+  `<span class="kk">Probe uid</span><span class="vv">${esc(m.uid??1000)}</span>`+
+  `<span class="kk">Captured</span><span class="vv">${esc(m.date||'')}</span>`;
 
 /* ---- interactive scope: real per-beat wake latency, replayable ----
    Plots the REAL samples the victim recorded on the target
@@ -367,12 +385,12 @@ playBtn.addEventListener('click',()=> running?stopReplay():replay());
 document.getElementById('scope-desc').textContent =
   `Real per-beat wake latency measured on the target. An unprivileged process (uid ${m.uid??1000}) grabs the highest priority it can and spins on every CPU.`;
 document.getElementById('reads').innerHTML = (t.stock_worst_ms!=null)?
-  `<div class="read bad" id="readS"><div class="k">STOCK &middot; WORST STALL</div>
-     <div class="v"><span id="rvS">${t.stock_worst_ms.toFixed(0)}</span><span style="font-size:16px"> ms</span></div>
+  `<div class="read bad" id="readS"><div class="k">Stock image &mdash; worst stall</div>
+     <div class="v"><span id="rvS">${t.stock_worst_ms.toFixed(0)}</span><span class="u"> ms</span></div>
      <div class="sub">${t.stock_missed??'?'} deadline(s) missed</div></div>
-   <div class="read good" id="readH"><div class="k">HARDENED &middot; procnto -P ${t.priority_cap??20}</div>
-     <div class="v"><span id="rvH">${(t.hardened_worst_ms??0).toFixed(1)}</span><span style="font-size:16px"> ms</span></div>
-     <div class="sub">hog denied FIFO 63 &middot; residual is QEMU host jitter</div></div>`
+   <div class="read good" id="readH"><div class="k">Hardened image (procnto -P ${t.priority_cap??20})</div>
+     <div class="v"><span id="rvH">${(t.hardened_worst_ms??0).toFixed(1)}</span><span class="u"> ms</span></div>
+     <div class="sub">hog denied priority 63; residual is QEMU host jitter</div></div>`
   :`<div class="read">timing capture not run</div>`;
 
 // initial draw + one authentic settling motion on the big readings
@@ -446,7 +464,7 @@ document.querySelector('#log tbody').innerHTML = D.stock.findings.map((f,i)=>{
   return `<tr>
     <td><div class="nm">${esc(f.title)}</div><div class="id">F${i+1} &middot; ${esc(f.id)}</div></td>
     <td class="ffi">${esc(f.ffi||'')}</td>
-    <td>${f.reachable?'<span class="stat open">REACHED</span>':'<span class="stat shut">contained</span>'}
+    <td>${f.reachable?'<span class="stat open">Reached</span>':'<span class="stat shut">Contained</span>'}
         ${closed?'<div class="id" style="color:var(--safe)">closed by hardening</div>':''}</td>
     <td class="obs ${f.reachable?sevc(f.severity):'muted'}">${esc(f.observed)}</td>
     <td class="fix">${esc(f.fix)}</td>
@@ -479,9 +497,10 @@ document.getElementById('diff').innerHTML = (D.changelog||[]).map(c=>{
 })();
 
 document.getElementById('foot').innerHTML =
-  `Every value here was measured on a running QNX&nbsp;8.0 target under QEMU &mdash; no simulation. `+
-  `Each channel is mapped to the ISO&nbsp;26262 freedom-from-interference category it violates, so this `+
-  `capture is evidence for a safety case. Blast Radius is measurement, not certification.`;
+  `Every value on this page was measured on a running QNX&nbsp;8.0 target under QEMU &mdash; no simulation. `+
+  `Each channel is mapped to the ISO&nbsp;26262 freedom-from-interference category it violates, so the `+
+  `capture reads as evidence for a safety case, not just a security scan. `+
+  `Blast Radius measures containment; it does not certify it.`;
 </script>
 </body>
 </html>"""
