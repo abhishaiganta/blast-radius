@@ -1,5 +1,8 @@
 # Demo video script (target: 2:45, hard limit 3:00)
 
+> **Recording?** Use [`video-teleprompter.md`](video-teleprompter.md) — the
+> word-for-word, timed, read-and-run version. This file is the storyboard behind it.
+
 Judges may stop at 3:00. Lead with the result. Everything shown is real QNX
 8.0.6 under QEMU — show the terminal, don't cut away from live output. Use the
 numbers from *your* run (they vary a little); the ones below are representative.

@@ -2,6 +2,26 @@
 
 A running record of what's built, decided, and still open. Newest at top.
 
+## 2026-12-14 — Live attack on your own target + record-ready teleprompter (DONE)
+
+- [x] **`scripts/live-attack.sh`** — run the REAL priority-starvation freeze on any
+      QNX target over SSH, not just our capture. Builds br-victim/br-hog for the
+      chosen arch, runs the control loop alone, then under an unprivileged
+      priority-63 hog, and prints worst-case stall before/after. Clearly flagged
+      DISRUPTIVE: requires `--confirm` (it deliberately freezes the target), loud
+      warnings, and a graceful "the freeze wedged sshd — reboot and read t.out off
+      disk" path (that IS the attack working). Reuses the proven guest `attack.sh`.
+- [x] **Generalized `scripts/attack.sh`** to take an optional workdir ($3, default
+      /data/home/qnxuser) so it runs on arbitrary images; demo/run_all.sh (2-arg
+      call) unchanged. Still POSIX `sh`-compatible.
+- [x] **`docs/video-teleprompter.md`** — record-ready, timed (2:45), word-for-word
+      SAY/[DO] lines, with a buzzword/specifics checklist (microkernel, SCHED_FIFO,
+      priority inversion, uid≠containment, FFI/ISO 26262/IEC 62304, procnto -P,
+      secpolgenerate, 97×, predict, hash-stamped evidence, SARIF, Action, aarch64)
+      and the shot list. video-script.md now points to it as the storyboard.
+- [x] Docs: README (live-attack section + repo layout), devpost ("nothing is
+      simulated — reproduce the freeze on your own target"). bash -n + sh -n clean.
+
 ## 2026-12-14 — Core additions: impact model + one-step CI Action (DONE)
 
 Beyond UI: made the demo prove impact/scale/use, hitting the judging axes. All

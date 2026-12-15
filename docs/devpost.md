@@ -63,7 +63,9 @@ And it's built to be *used*, not just watched. The probe measures **live kernel
 state** — it reads none of our config — so it works on **your own image, not our
 demo**. One command audits any board you can reach: `scripts/audit.sh --host
 <ip> --arch aarch64le` builds the probe for your CPU (x86_64 or 64-bit ARM),
-scans your running system, and hands you *your* score plus a SARIF file. Then
+scans your running system, and hands you *your* score plus a SARIF file. Nothing is
+simulated — you can even reproduce the live freeze on your own target with
+`scripts/live-attack.sh --host <ip> --confirm`. Then
 **gate it in CI**: commit a baseline scan, add one step — `blastradius gate
 --host <target> --upload … --baseline hardened.json --fail-over 25` — and the day
 someone loosens a secpol rule or drops a `procnto -P` flag, the build fails with

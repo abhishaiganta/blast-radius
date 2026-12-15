@@ -1,6 +1,9 @@
 #!/bin/sh
 # Guest-side timing attack, run on the QNX target.
-#   usage: sh attack.sh <victim_prio> <hog_prio>
+#   usage: sh attack.sh <victim_prio> <hog_prio> [workdir]
+#
+# workdir defaults to /data/home/qnxuser (the standard mkqnximage layout);
+# pass a different writable dir to attack an arbitrary image.
 #
 # The stock freeze is strong enough to starve the guest sshd, which tears down
 # the SSH session we launched from. `trap '' HUP` makes this script ignore the
@@ -11,7 +14,7 @@
 # very freeze it is measuring -- `nohup` on QNX is only a shell alias and does not
 # apply in a non-interactive ssh command shell.
 trap '' HUP
-cd /data/home/qnxuser || exit 1
+cd "${3:-/data/home/qnxuser}" || exit 1
 rm -f t.out t.done t.samples
 # t.samples = the real per-beat wake-gap waveform the report plots
 ./br-victim "$1" 10 7 attack t.samples > t.out 2>&1 &

@@ -294,6 +294,20 @@ python3 -m blastradius scan --host 10.0.0.5 --port 22 --user root \
 If your image has no `/data/home/qnxuser`, point the probe at any writable dir
 with `--probe /tmp/br-probe` (that is what `scripts/audit.sh` does by default).
 
+**Run the real attack on your own target too.** The scan is non-destructive, but
+the freeze is a live, measured starvation run — and you can reproduce it on your
+own QNX, not just our capture:
+
+```bash
+# DISRUPTIVE: this deliberately freezes the target, so it needs --confirm and a
+# target you own and can reboot (a QEMU VM or lab board — never production).
+scripts/live-attack.sh --host 127.0.0.1 --port 2222 --confirm
+```
+
+It builds the `br-victim`/`br-hog` agents for your CPU, runs the control loop alone,
+then under an unprivileged priority-63 hog, and prints the worst-case wake stall for
+each — the same before/after you see in the report, measured on **your** image.
+
 Individual steps:
 
 ```bash
@@ -347,12 +361,12 @@ the other QNX isolation/auditing tools.
 target/probes/     QNX target agents (C): br_probe, br_hog, br_victim + Makefile (make ARCH=x86_64|aarch64le)
 host/blastradius/  host CLI: scan / score / gate / monitor / sarif / harden / predict / evidence / verify / report + impact model (Python, no deps)
 host/tests/        unit tests (run: python3 host/tests/test_core.py)
-scripts/           audit.sh (one-command own-image audit), build-image.sh, qemu-run.sh, lib.sh, attack.sh
+scripts/           audit.sh (own-image audit), live-attack.sh (real freeze on your target), build-image.sh, qemu-run.sh, lib.sh, attack.sh
 images/            generated + hardened secpol policies
 examples/          sample scans (stock + hardened baseline) for the CI gate demo
 action.yml          reusable GitHub Action: one-step isolation gate for any QNX project
 .github/workflows/ CI: unit tests + isolation gate + SARIF upload
 demo/              run_all.sh (full pipeline) + assemble.py
 report/            generated HTML report + results.json
-docs/              why-different (prior art), secpol deep-dive, FFI/ISO 26262 mapping, codelab, video script, Devpost copy, progress log
+docs/              why-different (prior art), secpol deep-dive, FFI/ISO 26262 mapping, codelab, video script + record-ready teleprompter, Devpost copy, progress log
 ```
