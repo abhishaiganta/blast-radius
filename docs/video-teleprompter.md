@@ -1,107 +1,158 @@
-# Demo video — record-ready teleprompter (target 2:45, hard limit 3:00)
+# Demo video teleprompter (target 2:45, Devpost limit: under 3:00)
 
-Read the **SAY** lines verbatim; do the **[DO]** action beside each. Everything on
-screen is real QNX 8.0.6 under QEMU/KVM — show the live terminal, never cut away
-from live output. Numbers below are the committed capture; use your own run's
-numbers if you re-measure (they vary slightly). Two panes: terminal (WSL) left,
-`report/index.html` right.
+Devpost requires the demo video to be public on YouTube and **under 3 minutes**.
+This script lands at about **2:45**, which leaves a safety margin.
 
-> The one rule: when the hog fires, the terminal **visibly stalls ~3 seconds**
-> before the result prints. Do **not** cut that pause — it *is* the demo.
+How to use this: read the **SAY** lines out loud, word for word. Do the **DO** line
+beside each. Everything on screen is real QNX 8.0.6 under QEMU. Show the live
+terminal and never cut away from live output.
+
+**The one rule:** when the hog fires, the terminal visibly stalls for about three
+seconds before the result prints. Do not cut that pause. It is the whole demo.
+
+Two panes while recording: terminal on the left, `report/index.html` on the right.
+Spoken pace is about 150 words a minute, so keep it relaxed and let the pauses land.
 
 ---
 
-### 0:00 – 0:18 · Hook
-**[DO]** Booted QNX prompt. Run `ssh -p 2222 root@127.0.0.1 'uname -a'`.
-**SAY:** "This is QNX 8.0 — the real-time microkernel in over 275 million vehicles,
-plus surgical robots and infusion pumps. Its whole promise is *isolation*: one bad
-process can't take down the rest. I'm going to show you that on the stock image,
-that promise isn't kept — and then keep it, in one command."
+## 0:00 - Hook
 
-### 0:18 – 0:52 · The live attack (the freeze)
-**[DO]** Run `./br-victim 21 10 5` alone → `worst_gap ≈ 10 ms`.
-**SAY:** "Here's a priority-21 control loop — a stand-in for a brake or motor task.
-On its own it holds its 10-millisecond beat."
-**[DO]** Run the victim, then `./br-hog 1000 63 4`. **Let the terminal freeze.**
-**SAY:** "Now an ordinary process — one that's *already dropped root*, unprivileged
-uid 1000 — just raises its own SCHED_FIFO priority to 63 and spins every CPU…"
-**[DO]** Result prints: `worst_gap ≈ 3635 ms`.
-**SAY:** "…and the safety loop is frozen for **three-point-six seconds**. That's a
-missed brake command. A classic priority-inversion starvation — live, measured, not
-simulated."
+**DO:** Booted QNX prompt. Run `ssh -p 2222 root@127.0.0.1 'uname -a'`.
 
-### 0:52 – 1:05 · The QNX-specific insight
-**SAY:** "Here's the part most people miss: it still won *after* dropping root.
-On QNX, isolation is governed by the secpol **type**, not the uid. Dropping
-privileges is **not** containment — and almost every audit assumes it is."
+**SAY:**
+> This is QNX 8.0. It runs inside more than 275 million vehicles, plus surgical
+> robots and infusion pumps. QNX is built on one promise: isolation. One bad
+> process should never take down the rest. I'm going to show you that on the
+> default image, that promise breaks. Then I'll fix it in one command, with
+> Blast Radius.
 
-### 1:05 – 1:32 · Measure the blast radius + impact
-**[DO]** Run `python3 -m blastradius scan --port 2222`.
-**SAY:** "Blast Radius drops a probe on the live target and *tries* every isolation
-channel — eleven of them — and reports what QNX actually allowed. It scores the
-containment into one number: this image is a **33 out of 100**, grade C."
-**[DO]** Point at the "What a compromised process can do to this system" block.
-**SAY:** "And it names the hazard, not just the score: this process can preempt every
-driver, exhaust RAM, reach 14 of 20 servers, and impersonate a device. That's
-freedom-from-interference — the ISO 26262 and IEC 62304 argument — in plain terms."
+## 0:18 - The attack, live
 
-### 1:32 – 2:00 · Fix it with QNX's own mechanisms
-**[DO]** Run `blastradius harden --policy generated.secpol --out hardened.secpol`.
-**SAY:** "The fix uses QNX's own tools. `secpolgenerate` learns what every real
-service legitimately needs; Blast Radius hardens that policy — caps the untrusted
-`priority` ability, denies the dangerous ones — and sets the system-wide
-unprivileged priority ceiling with `procnto -P`."
-**[DO]** Show the changelog, then the hardened image booting.
-**SAY:** "One command rebuilds a hardened image — secure secpol, locked-down procfs,
-root dropped, priority ceiling enforced by the kernel."
+**DO:** Run `./br-victim 21 10 5` alone. It prints `worst_gap ≈ 10 ms`.
 
-### 2:00 – 2:22 · Prove it (re-attack)
-**[DO]** Run the same attack on the hardened target → `setsched(63) failed`,
+**SAY:**
+> Here is a safety loop running at priority 21, the same band as QNX's own drivers.
+> Think of it as a brake controller. On its own, it hits its 10 millisecond beat
+> every time.
+
+**DO:** Start the victim again, then run `./br-hog 1000 63 4`. Let the terminal freeze.
+
+**SAY:**
+> Now watch. This process has already given up root. It's just a normal,
+> unprivileged user. All it does is raise its own priority to 63 and spin the CPU.
+
+**DO:** The result prints: `worst_gap ≈ 3635 ms`.
+
+**SAY:**
+> And the brake loop just froze for three and a half seconds. That is a missed
+> brake command. No exploit. No root. Just the scheduler, used exactly how QNX
+> allows.
+
+## 0:52 - The insight
+
+**SAY:**
+> Here's the part most teams miss. It won after dropping root. On QNX, isolation
+> comes from the security type a process runs under, not its user ID. So dropping
+> privileges does not contain anything. That insight is what Blast Radius is built
+> on.
+
+## 1:05 - Measure the blast radius
+
+**DO:** Run `python3 -m blastradius scan --port 2222`. Show the table and score.
+
+**SAY:**
+> Blast Radius drops a tiny probe onto the live target and actually tries every
+> isolation channel. Eleven of them. It reports what QNX really allowed, and rolls
+> it into one number. This image scores 33 out of 100.
+
+**DO:** Point at the "What a compromised process can do to this system" block.
+
+**SAY:**
+> A score alone isn't enough, so Blast Radius spells out the blast radius itself.
+> This one process can preempt every driver, exhaust memory, reach 14 of 20
+> servers, and impersonate a device. That's the freedom from interference story
+> that ISO 26262 and IEC 62304 actually ask for.
+
+## 1:32 - Fix it with QNX's own tools
+
+**DO:** Run `blastradius harden --policy generated.secpol --out hardened.secpol`.
+Show the changelog.
+
+**SAY:**
+> The fix uses QNX's own mechanisms. Blast Radius takes the policy that
+> secpolgenerate learns from your running system, and hardens it. It caps the
+> priority ability for untrusted code, locks down the dangerous ones, and sets the
+> kernel's unprivileged priority ceiling with procnto dash P.
+
+**DO:** Show the hardened image booting.
+
+**SAY:**
+> One command rebuilds a hardened image. Secure policy, locked down proc, root
+> dropped, and that priority ceiling enforced by the kernel.
+
+## 2:00 - Prove the fix
+
+**DO:** Run the same attack on the hardened target. Show `setsched(63) failed` and
 `worst_gap ≈ 37.5 ms`.
-**SAY:** "Same attack, hardened image. The unprivileged process **can't get high
-priority at all** — the kernel denies it. Worst-case stall drops from three-point-six
-seconds to **thirty-seven milliseconds** — about **97 times** — re-measured on the
-same running system."
-**[DO]** Cut to `report/index.html`: scope freeze, score 33 → 20, containment ledger.
-**SAY:** "And it's honest: the priority fix is *proven*, re-measured. The IPC and
-name-squatting fixes are *policy-pending* — closed by the generated policy, once you
-launch under the confined type. Nothing is overstated."
 
-### 2:22 – 2:40 · Predict + certify
-**[DO]** Run `blastradius predict` (33 → 7), then `blastradius evidence` + `verify`
-(VERIFIED).
-**SAY:** "It even **predicts** the hardened score on the host — 33 to 7 — with no
-image rebuild, so you can gate a policy change inside a pull request. And it emits a
-**hash-stamped ISO 26262 evidence bundle** that `verify` re-checks — the artifact a
-safety assessor actually files."
+**SAY:**
+> Same attack, hardened image. This time the unprivileged process can't raise its
+> priority at all. The kernel denies it. The worst case stall drops from three and
+> a half seconds to 37 milliseconds. That's about 97 times better, re-measured on
+> the same running system.
 
-### 2:40 – 2:55 · Run it on your own system + close
-**[DO]** Show `scripts/audit.sh --host <board> --arch aarch64le` (score banner), and
+**DO:** Cut to `report/index.html`. Scroll the scope, the score 33 to 20, and the
+containment ledger.
+
+**SAY:**
+> And Blast Radius stays honest. The priority fix is proven, because we re-measured
+> it. The IPC and name squatting fixes are policy pending. The generated policy
+> closes them once you launch under the confined type. We call that the containment
+> ledger.
+
+## 2:22 - Predict and certify
+
+**DO:** Run `blastradius predict` (33 to 7), then `blastradius evidence` and
+`blastradius verify` (VERIFIED).
+
+**SAY:**
+> Two features turn this into a real workflow. The predict feature computes the
+> hardened score on your laptop, 33 down to 7, with no image rebuild. So you catch a
+> regression inside a pull request. And the evidence bundle stamps the whole result
+> with a hash that verify can re-check. That's the artifact a safety assessor files.
+
+## 2:40 - Run it on your own system, and close
+
+**DO:** Show `scripts/audit.sh --host <board> --arch aarch64le` and
 `scripts/live-attack.sh --host <board> --confirm`.
-**SAY:** "This isn't tied to our image. The probe measures live kernel state, so one
-command audits **your own** QNX board — x86 or ARM — and one runs the real attack on
-it. Drop the gate into CI as a GitHub Action and the day someone loosens a rule, the
-build fails. Measure, predict, prove. Thank you."
+
+**SAY:**
+> And none of this is tied to our image. Point Blast Radius at your own QNX board,
+> x86 or ARM. One command audits it, one command runs this real attack on it, and
+> the GitHub Action fails your build the day someone weakens a rule. Measure,
+> predict, prove. That's Blast Radius.
 
 ---
 
-## Buzzwords / specifics to make sure land (all true, say at least once)
-- real-time **microkernel** RTOS; **275M+ vehicles**; safety-critical (automotive, medical, robotics)
-- **SCHED_FIFO priority-63** starvation / **priority inversion**; **3,635 ms → 37.5 ms ≈ 97×**
-- **uid ≠ containment**; isolation by **secpol type**, per-process **abilities**
-- **11 isolation channels**; **blast-radius score 33→20→7**; grade C→B
-- **freedom-from-interference (FFI)**, **ISO 26262-6 Annex D**, **IEC 62304** segregation
-- QNX mechanisms: **`secpolgenerate`**, **`procnto -P`** priority ceiling, **`--secure-procfs`**, root-drop, ASLR
-- **non-destructive probe** (safe on a live system) vs the **live, opt-in attack**
-- host-side **`predict`** (no rebuild, gate in a PR); **hash-stamped evidence bundle** + `verify`
-- **SARIF** → GitHub Security tab; **GitHub Action** one-step CI gate; **x86_64 + aarch64**
-- the honesty tiers: **proven / policy-pending / residual**
+## Buzzwords and specifics to land (all true, say each at least once)
 
-## Capture these shots in advance (so the live take is smooth)
-1. Stock attack — the visible hang + `worst_gap≈3635ms`.
-2. `scan` table + the "what a compromised process can do" impact block.
+Real time microkernel RTOS, 275 million plus vehicles, safety critical.
+SCHED_FIFO priority 63 starvation, a priority inversion. 3,635 ms down to 37.5 ms,
+about 97 times. Dropping root is not containment: isolation by secpol type, not
+user ID, with per process abilities. Eleven isolation channels, blast radius score
+33 to 20 to 7. Freedom from interference, ISO 26262-6 Annex D, IEC 62304
+segregation. QNX mechanisms: secpolgenerate, procnto -P priority ceiling,
+secure-procfs, root drop. Non destructive probe versus the live opt-in attack.
+The predict feature (no rebuild, gate in a PR). The hash stamped evidence bundle
+plus verify. SARIF into the GitHub Security tab. One step GitHub Action. x86_64 and
+aarch64. The honesty tiers: proven, policy pending, residual.
+
+## Shots to capture in advance (so the live take is smooth)
+
+1. Stock attack: the visible hang, then `worst_gap ≈ 3635 ms`.
+2. `scan` table plus the "what a compromised process can do" impact block.
 3. `harden` changelog.
-4. Hardened re-attack — `setsched(63) failed` + `≈37.5ms`.
-5. `predict` (33→7) and `evidence` + `verify` (VERIFIED).
-6. Report scroll — scope, impact cards, score, containment ledger, evidence.
-7. `audit.sh` + `live-attack.sh` score/result banners on a target.
+4. Hardened re-attack: `setsched(63) failed` plus `≈ 37.5 ms`.
+5. `predict` (33 to 7), and `evidence` plus `verify` (VERIFIED).
+6. Report scroll: scope, impact cards, score, containment ledger, evidence.
+7. `audit.sh` and `live-attack.sh` result banners on a target.
