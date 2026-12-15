@@ -1,0 +1,74 @@
+# Blast Radius — isolation regression gate as a reusable GitHub Action.
+#
+# Drop this into any QNX project's workflow to fail the build when a compromised
+# process could reach further than your approved baseline. It scans a running QNX
+# target over SSH and compares against a committed baseline scan.
+#
+#   - uses: abhishaiganta/blast-radius@v1
+#     with:
+#       host: 10.0.0.5            # a reachable QNX 8.0 target (hardware or QEMU)
+#       baseline: hardened.json   # your approved baseline scan (committed)
+#       fail-over: '25'           # also fail if the blast-radius score exceeds this
+#
+# The probe must already exist on the target, or pass `probe:` to upload one.
+# Produces a SARIF file (blastradius.sarif) you can hand to github/codeql-action.
+name: Blast Radius isolation gate
+description: Fail the build when a compromised QNX process could reach past your approved baseline.
+branding:
+  icon: shield
+  color: red
+inputs:
+  host:
+    description: QNX target host/IP to scan over SSH.
+    required: true
+  port:
+    description: SSH port on the target.
+    required: false
+    default: '22'
+  user:
+    description: SSH user on the target.
+    required: false
+    default: root
+  uid:
+    description: uid the probe drops to on the target (-1 to stay root).
+    required: false
+    default: '1000'
+  probe:
+    description: Path to a cross-compiled br-probe to upload before scanning (optional).
+    required: false
+    default: ''
+  baseline:
+    description: Committed baseline scan JSON; the gate fails on any channel that regressed against it.
+    required: false
+    default: ''
+  fail-over:
+    description: Fail if the blast-radius score exceeds this value (0-100).
+    required: false
+    default: ''
+  sarif-out:
+    description: Where to write the SARIF result.
+    required: false
+    default: blastradius.sarif
+outputs:
+  sarif:
+    description: Path to the SARIF file produced by the scan.
+    value: ${{ inputs.sarif-out }}
+runs:
+  using: composite
+  steps:
+    - name: Install Blast Radius
+      shell: bash
+      run: pip install -e "${{ github.action_path }}/host"
+    - name: Gate the isolation posture
+      shell: bash
+      run: |
+        set -euo pipefail
+        args=(--host "${{ inputs.host }}" --port "${{ inputs.port }}" \
+              --user "${{ inputs.user }}" --uid "${{ inputs.uid }}" \
+              --out "${{ runner.temp }}/scan.json")
+        [ -n "${{ inputs.probe }}" ] && args+=(--upload "${{ inputs.probe }}")
+        [ -n "${{ inputs.baseline }}" ] && args+=(--baseline "${{ inputs.baseline }}")
+        [ -n "${{ inputs.fail-over }}" ] && args+=(--fail-over "${{ inputs.fail-over }}")
+        python -m blastradius gate "${args[@]}"
+        python -m blastradius sarif "${{ runner.temp }}/scan.json" \
+          --out "${{ inputs.sarif-out }}" --target "${{ inputs.host }}"

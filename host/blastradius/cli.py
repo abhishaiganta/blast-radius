@@ -34,6 +34,7 @@ from .report import build as build_report
 from .sarif import dumps as sarif_dumps
 from .predict import predict, BASIS
 from .evidence import build_bundle, verify_bundle
+from .impact import hazards
 
 # exit codes: 0 pass, 1 gate failed (over threshold / regression), 2 error
 EXIT_PASS, EXIT_GATE_FAIL, EXIT_ERROR = 0, 1, 2
@@ -50,6 +51,20 @@ def _print_scan(scan: dict) -> None:
         sev = {3: "HIGH", 2: "med", 1: "low", 0: "-"}[f.severity] if f.reachable else "-"
         print(f"  [{mark}] {f.title:<{w}} {sev:>4}  {f.observed}")
     print()
+
+    # Impact: translate the reachable channels into what they actually let a
+    # compromised process do to this QNX system -- the hazard, not just the score.
+    hz = hazards(findings)
+    if hz:
+        tagmap = {3: "CRITICAL", 2: "serious", 1: "minor", 0: "info"}
+        print("What a compromised process can do to this system:")
+        for h in hz:
+            print(f"  ! [{tagmap.get(h['severity'],''):>8}] {h['cap']}")
+            print(f"               at risk: {h['at_risk']}")
+        worst = next((h for h in hz if h["severity"] >= 3), hz[0])
+        print(f"\n  Bottom line: blast radius {s['score']}/100 (grade {s['grade']}) -- "
+              f"{worst['scenario']}.")
+        print("  Run `blastradius harden` to generate the QNX policy that closes this.\n")
 
 
 def cmd_scan(a) -> int:

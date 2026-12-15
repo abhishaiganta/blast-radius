@@ -10,6 +10,7 @@ from blastradius.harden import harden
 from blastradius.sarif import to_sarif
 from blastradius.predict import predict, CHANNEL_ENFORCEMENT
 from blastradius.evidence import build_bundle, verify_bundle
+from blastradius.impact import IMPACT, impact, hazards
 
 
 def _f(id, reachable, severity):
@@ -174,6 +175,34 @@ def test_evidence_verify_roundtrips_and_detects_drift():
     b2 = build_bundle(_results(), policy_text="type default;\n")
     b2["summary"]["stock_score"] = 999
     assert verify_bundle(b2)["ok"] is False
+
+
+_ALL_CHANNELS = {"priority_ceiling", "shmem_quota", "proc_mem_read", "signal_reach",
+                 "ipc_reach", "pathspace_dev", "pathspace_gns", "phys_mem",
+                 "io_priv", "clock_set", "mem_lock"}
+
+
+def test_impact_covers_every_channel():
+    # every probe channel must have a complete impact record, so a reachable
+    # finding is never shown without its concrete consequence.
+    assert set(IMPACT) == _ALL_CHANNELS
+    for cid, rec in IMPACT.items():
+        assert rec["cap"] and rec["at_risk"] and rec["scenario"], cid
+
+
+def test_hazards_only_reachable_sorted_by_severity():
+    fs = [_real("mem_lock", True, 1), _real("priority_ceiling", True, 3),
+          _real("phys_mem", False, 3)]
+    hz = hazards(fs)
+    assert [h["id"] for h in hz] == ["priority_ceiling", "mem_lock"]  # reachable, sev desc
+    assert all(h.get("scenario") for h in hz)
+
+
+def test_evidence_bundle_lists_hazards():
+    b = build_bundle(_results(), policy_text="type default;\n")
+    ids = [h["id"] for h in b["hazards"]]
+    assert "priority_ceiling" in ids and "ipc_reach" in ids
+    assert "phys_mem" not in ids   # a contained channel is not a hazard
 
 
 if __name__ == "__main__":

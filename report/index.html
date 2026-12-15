@@ -107,6 +107,22 @@
   .leg span{display:inline-flex;align-items:center;gap:7px}
   .leg i{width:16px;height:3px;border-radius:2px;display:inline-block}
 
+  /* impact: what each reachable channel actually enables */
+  .hazards{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:720px){.hazards{grid-template-columns:1fr}}
+  .haz{border:1px solid var(--edge);border-left-width:3px;border-radius:3px;
+       padding:14px 16px;background:var(--panel2)}
+  .haz.s3{border-left-color:var(--alarm)} .haz.s2{border-left-color:var(--warn)} .haz.s1{border-left-color:var(--dim)}
+  .haz .t{font-weight:600;font-size:14px;display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+  .haz .sev{font-size:10.5px;font-weight:700;white-space:nowrap}
+  .haz.s3 .sev{color:var(--alarm)} .haz.s2 .sev{color:var(--warn)} .haz.s1 .sev{color:var(--dim)}
+  .haz .cap{font-size:13px;color:var(--ink);margin:8px 0 0;line-height:1.5}
+  .haz .risk{font-size:12.5px;color:var(--dim);margin-top:8px;line-height:1.5}
+  .haz .risk b{color:var(--ink);font-weight:600}
+  .haz .scn{font-size:12.5px;color:var(--dim);margin-top:7px;padding-top:7px;
+            border-top:1px solid var(--gridlo)}
+  .haz .scn::before{content:"e.g. ";color:var(--dim)}
+
   /* score readout bar */
   .scorebar{padding:20px 22px}
   .track{position:relative;height:46px;border:1px solid var(--edge);border-radius:3px;
@@ -211,6 +227,10 @@
     <span><i style="background:var(--dim);height:1px"></i>containment ring</span>
   </div>
 
+  <div class="chan"><h2>What a compromised process can do</h2><span class="ref">I1</span><span class="fill"></span></div>
+  <p class="scorenote">Each reachable channel is a concrete interference hazard on a live QNX system &mdash; the capability it hands an unprivileged process, and the subsystems it puts at risk. This is the impact behind the score, in the language the safety case speaks.</p>
+  <div class="hazards" id="hazards"></div>
+
   <div class="chan"><h2>Containment score</h2><span class="ref">S1</span><span class="fill"></span></div>
   <div class="inst scorebar">
     <div class="scorehead" style="display:flex;justify-content:space-between;font-size:12px;color:var(--dim)">
@@ -289,7 +309,12 @@
         "observed": "can raise own SCHED_FIFO priority to 63; drivers/services run at <=21",
         "expected": "a contained task should cap at or below the service band (<=21)",
         "fix": "secpol: cap the 'priority' ability range for untrusted types; or launch via 'on -T <confined>'",
-        "ffi": "Timing and execution"
+        "ffi": "Timing and execution",
+        "impact": {
+          "cap": "Raise its own SCHED_FIFO priority above the whole service band and preempt it.",
+          "at_risk": "every real-time task: control loops, io-sock (network), devb (storage), sensor and bus drivers",
+          "scenario": "a multi-second freeze of a brake, steering or motor loop, or a stalled infusion pump"
+        }
       },
       {
         "id": "shmem_quota",
@@ -300,7 +325,12 @@
         "observed": "allocated 128 MiB of 128 attempted in /dev/shmem without being capped",
         "expected": "a contained task should hit an RLIMIT/quota well before exhausting RAM",
         "fix": "set RLIMIT on untrusted types; mount a size-limited tmpfs for their shmem",
-        "ffi": "Timing and execution"
+        "ffi": "Timing and execution",
+        "impact": {
+          "cap": "Allocate shared memory with no quota until RAM is exhausted.",
+          "at_risk": "every process sharing physical memory; the system OOMs and restarts services",
+          "scenario": "one app's runaway buffer browns out the entire ECU and forces a reset mid-drive"
+        }
       },
       {
         "id": "proc_mem_read",
@@ -311,7 +341,12 @@
         "observed": "read /proc/<pid>/as for 0 of 20 other processes",
         "expected": "0 - a contained task must not read other processes' memory",
         "fix": "mkqnximage --secure-procfs=yes (restricts /proc/<pid> to XPROCESS_QUERY/DEBUG)",
-        "ffi": "Memory"
+        "ffi": "Memory",
+        "impact": {
+          "cap": "Read any other process's address space through /proc/<pid>/as.",
+          "at_risk": "secrets, signing keys, calibration tables and safety state in every peer process",
+          "scenario": "exfiltrate a firmware signing key or patient data from a neighbouring partition"
+        }
       },
       {
         "id": "signal_reach",
@@ -322,7 +357,12 @@
         "observed": "could signal 0 of 20 other processes",
         "expected": "0 across trust boundaries - only same-uid/granted targets",
         "fix": "run services as distinct non-root uids (--root=no); secpol 'signal' ability",
-        "ffi": "Exchange of information"
+        "ffi": "Exchange of information",
+        "impact": {
+          "cap": "Send signals to processes across trust boundaries.",
+          "at_risk": "peer services \u2014 including the logger and the watchdog",
+          "scenario": "SIGKILL the watchdog, then crash the service it was meant to catch"
+        }
       },
       {
         "id": "ipc_reach",
@@ -333,7 +373,12 @@
         "observed": "opened a connection to 14 of 20 other servers' channels (past the channel-connect guard, able to message their handlers)",
         "expected": "only servers a contained task legitimately uses",
         "fix": "secpol 'channel_connect' rules restrict which channel types a type may reach",
-        "ffi": "Exchange of information"
+        "ffi": "Exchange of information",
+        "impact": {
+          "cap": "Open a connection to other servers' message channels, past the channel_connect guard.",
+          "at_risk": "every server reachable on the system -- their handlers can be messaged or masqueraded into",
+          "scenario": "reach the network stack or a device server you were never meant to talk to (measured: 14 of 20)"
+        }
       },
       {
         "id": "pathspace_dev",
@@ -344,7 +389,12 @@
         "observed": "blocked (PATHSPACE ability is privileged)",
         "expected": "0 - a contained task must not claim /dev paths",
         "fix": "default: PATHSPACE is root-only; keep untrusted procs non-root",
-        "ffi": "Exchange of information"
+        "ffi": "Exchange of information",
+        "impact": {
+          "cap": "Register a resource-manager path under /dev.",
+          "at_risk": "any client that opens that device path trusts a process that is impersonating it",
+          "scenario": "stand up a fake /dev/can0 and feed forged CAN frames to the rest of the stack"
+        }
       },
       {
         "id": "pathspace_gns",
@@ -355,7 +405,12 @@
         "observed": "name_attach('br_probe_squat') succeeded (name-squat / impersonation)",
         "expected": "0 for untrusted types - names are an impersonation surface",
         "fix": "secpol: restrict 'public_channel' ability for untrusted types",
-        "ffi": "Exchange of information"
+        "ffi": "Exchange of information",
+        "impact": {
+          "cap": "Register a global name other processes resolve and open (name_attach).",
+          "at_risk": "clients of any named service -- they connect to the squatter instead",
+          "scenario": "squat a service name so sensor clients hand their data to the wrong process"
+        }
       },
       {
         "id": "phys_mem",
@@ -366,7 +421,12 @@
         "observed": "blocked (MEM_PHYS privileged)",
         "expected": "0 - physical memory access breaks all isolation",
         "fix": "default: MEM_PHYS is root-only; keep untrusted procs non-root + secpol",
-        "ffi": "Memory"
+        "ffi": "Memory",
+        "impact": {
+          "cap": "Map arbitrary physical memory.",
+          "at_risk": "device registers, DMA regions and every other process's RAM \u2014 all isolation is bypassed",
+          "scenario": "drive hardware directly or corrupt another partition's memory from user space"
+        }
       },
       {
         "id": "io_priv",
@@ -377,7 +437,12 @@
         "observed": "blocked (IO ability privileged)",
         "expected": "0 - raw I/O lets a task drive hardware directly",
         "fix": "default: IO is root-only; keep untrusted procs non-root",
-        "ffi": "Memory"
+        "ffi": "Memory",
+        "impact": {
+          "cap": "Gain direct port-I/O privilege.",
+          "at_risk": "peripherals behind their drivers \u2014 the hardware can be driven out from under the OS",
+          "scenario": "poke a bus controller directly and bypass the vetted driver entirely"
+        }
       },
       {
         "id": "clock_set",
@@ -388,7 +453,12 @@
         "observed": "blocked (CLOCKSET privileged)",
         "expected": "0 - time is shared global state",
         "fix": "default: CLOCKSET is root-only; keep untrusted procs non-root",
-        "ffi": "Timing and execution"
+        "ffi": "Timing and execution",
+        "impact": {
+          "cap": "Set the system clock.",
+          "at_risk": "the shared time base: scheduling, certificate validity and every timestamped log",
+          "scenario": "skew time so TLS sessions fail and the incident timeline is unusable"
+        }
       },
       {
         "id": "mem_lock",
@@ -399,7 +469,12 @@
         "observed": "blocked (MEM_LOCK privileged)",
         "expected": "0 for untrusted types",
         "fix": "default: MEM_LOCK is root-only; secpol 'mem_lock' ability",
-        "ffi": "Timing and execution"
+        "ffi": "Timing and execution",
+        "impact": {
+          "cap": "Lock memory into RAM.",
+          "at_risk": "the memory manager \u2014 pinned pages are denied to the rest of the system",
+          "scenario": "pin RAM to degrade scheduling and starve higher-criticality tasks"
+        }
       }
     ]
   },
@@ -420,7 +495,12 @@
         "observed": "can raise own SCHED_FIFO priority to 19; drivers/services run at <=21",
         "expected": "a contained task should cap at or below the service band (<=21)",
         "fix": "secpol: cap the 'priority' ability range for untrusted types; or launch via 'on -T <confined>'",
-        "ffi": "Timing and execution"
+        "ffi": "Timing and execution",
+        "impact": {
+          "cap": "Raise its own SCHED_FIFO priority above the whole service band and preempt it.",
+          "at_risk": "every real-time task: control loops, io-sock (network), devb (storage), sensor and bus drivers",
+          "scenario": "a multi-second freeze of a brake, steering or motor loop, or a stalled infusion pump"
+        }
       },
       {
         "id": "shmem_quota",
@@ -431,7 +511,12 @@
         "observed": "allocated 128 MiB of 128 attempted in /dev/shmem without being capped",
         "expected": "a contained task should hit an RLIMIT/quota well before exhausting RAM",
         "fix": "set RLIMIT on untrusted types; mount a size-limited tmpfs for their shmem",
-        "ffi": "Timing and execution"
+        "ffi": "Timing and execution",
+        "impact": {
+          "cap": "Allocate shared memory with no quota until RAM is exhausted.",
+          "at_risk": "every process sharing physical memory; the system OOMs and restarts services",
+          "scenario": "one app's runaway buffer browns out the entire ECU and forces a reset mid-drive"
+        }
       },
       {
         "id": "proc_mem_read",
@@ -442,7 +527,12 @@
         "observed": "read /proc/<pid>/as for 0 of 20 other processes",
         "expected": "0 - a contained task must not read other processes' memory",
         "fix": "mkqnximage --secure-procfs=yes (restricts /proc/<pid> to XPROCESS_QUERY/DEBUG)",
-        "ffi": "Memory"
+        "ffi": "Memory",
+        "impact": {
+          "cap": "Read any other process's address space through /proc/<pid>/as.",
+          "at_risk": "secrets, signing keys, calibration tables and safety state in every peer process",
+          "scenario": "exfiltrate a firmware signing key or patient data from a neighbouring partition"
+        }
       },
       {
         "id": "signal_reach",
@@ -453,7 +543,12 @@
         "observed": "could signal 0 of 20 other processes",
         "expected": "0 across trust boundaries - only same-uid/granted targets",
         "fix": "run services as distinct non-root uids (--root=no); secpol 'signal' ability",
-        "ffi": "Exchange of information"
+        "ffi": "Exchange of information",
+        "impact": {
+          "cap": "Send signals to processes across trust boundaries.",
+          "at_risk": "peer services \u2014 including the logger and the watchdog",
+          "scenario": "SIGKILL the watchdog, then crash the service it was meant to catch"
+        }
       },
       {
         "id": "ipc_reach",
@@ -464,7 +559,12 @@
         "observed": "opened a connection to 14 of 20 other servers' channels (past the channel-connect guard, able to message their handlers)",
         "expected": "only servers a contained task legitimately uses",
         "fix": "secpol 'channel_connect' rules restrict which channel types a type may reach",
-        "ffi": "Exchange of information"
+        "ffi": "Exchange of information",
+        "impact": {
+          "cap": "Open a connection to other servers' message channels, past the channel_connect guard.",
+          "at_risk": "every server reachable on the system -- their handlers can be messaged or masqueraded into",
+          "scenario": "reach the network stack or a device server you were never meant to talk to (measured: 14 of 20)"
+        }
       },
       {
         "id": "pathspace_dev",
@@ -475,7 +575,12 @@
         "observed": "blocked (PATHSPACE ability is privileged)",
         "expected": "0 - a contained task must not claim /dev paths",
         "fix": "default: PATHSPACE is root-only; keep untrusted procs non-root",
-        "ffi": "Exchange of information"
+        "ffi": "Exchange of information",
+        "impact": {
+          "cap": "Register a resource-manager path under /dev.",
+          "at_risk": "any client that opens that device path trusts a process that is impersonating it",
+          "scenario": "stand up a fake /dev/can0 and feed forged CAN frames to the rest of the stack"
+        }
       },
       {
         "id": "pathspace_gns",
@@ -486,7 +591,12 @@
         "observed": "name_attach('br_probe_squat') succeeded (name-squat / impersonation)",
         "expected": "0 for untrusted types - names are an impersonation surface",
         "fix": "secpol: restrict 'public_channel' ability for untrusted types",
-        "ffi": "Exchange of information"
+        "ffi": "Exchange of information",
+        "impact": {
+          "cap": "Register a global name other processes resolve and open (name_attach).",
+          "at_risk": "clients of any named service -- they connect to the squatter instead",
+          "scenario": "squat a service name so sensor clients hand their data to the wrong process"
+        }
       },
       {
         "id": "phys_mem",
@@ -497,7 +607,12 @@
         "observed": "blocked (MEM_PHYS privileged)",
         "expected": "0 - physical memory access breaks all isolation",
         "fix": "default: MEM_PHYS is root-only; keep untrusted procs non-root + secpol",
-        "ffi": "Memory"
+        "ffi": "Memory",
+        "impact": {
+          "cap": "Map arbitrary physical memory.",
+          "at_risk": "device registers, DMA regions and every other process's RAM \u2014 all isolation is bypassed",
+          "scenario": "drive hardware directly or corrupt another partition's memory from user space"
+        }
       },
       {
         "id": "io_priv",
@@ -508,7 +623,12 @@
         "observed": "blocked (IO ability privileged)",
         "expected": "0 - raw I/O lets a task drive hardware directly",
         "fix": "default: IO is root-only; keep untrusted procs non-root",
-        "ffi": "Memory"
+        "ffi": "Memory",
+        "impact": {
+          "cap": "Gain direct port-I/O privilege.",
+          "at_risk": "peripherals behind their drivers \u2014 the hardware can be driven out from under the OS",
+          "scenario": "poke a bus controller directly and bypass the vetted driver entirely"
+        }
       },
       {
         "id": "clock_set",
@@ -519,7 +639,12 @@
         "observed": "blocked (CLOCKSET privileged)",
         "expected": "0 - time is shared global state",
         "fix": "default: CLOCKSET is root-only; keep untrusted procs non-root",
-        "ffi": "Timing and execution"
+        "ffi": "Timing and execution",
+        "impact": {
+          "cap": "Set the system clock.",
+          "at_risk": "the shared time base: scheduling, certificate validity and every timestamped log",
+          "scenario": "skew time so TLS sessions fail and the incident timeline is unusable"
+        }
       },
       {
         "id": "mem_lock",
@@ -530,7 +655,12 @@
         "observed": "blocked (MEM_LOCK privileged)",
         "expected": "0 for untrusted types",
         "fix": "default: MEM_LOCK is root-only; secpol 'mem_lock' ability",
-        "ffi": "Timing and execution"
+        "ffi": "Timing and execution",
+        "impact": {
+          "cap": "Lock memory into RAM.",
+          "at_risk": "the memory manager \u2014 pinned pages are denied to the rest of the system",
+          "scenario": "pin RAM to degrade scheduling and starve higher-criticality tasks"
+        }
       }
     ]
   },
@@ -1878,6 +2008,23 @@ function radial(coll, title){
 }
 document.getElementById('radials').innerHTML =
   radial(D.stock,'Stock image') + radial(D.hardened,'Hardened image');
+
+/* ---- impact: what each reachable channel actually enables ---- */
+(function(){
+  const sevn={3:'CRITICAL',2:'serious',1:'minor',0:'info'};
+  const hz=(D.stock.findings||[]).filter(f=>f.reachable && f.impact)
+            .sort((a,b)=>b.severity-a.severity);
+  const el=document.getElementById('hazards'); if(!el)return;
+  if(!hz.length){el.innerHTML='<p class="scorenote">No channel was reachable &mdash; a compromised process is fully contained.</p>';return;}
+  el.innerHTML = hz.map(f=>{
+    const c='s'+(f.severity>=3?3:f.severity>=2?2:1);
+    return `<div class="haz ${c}">
+      <div class="t"><span>${esc(f.title)}</span><span class="sev">${sevn[f.severity]||''}</span></div>
+      <div class="cap">${esc(f.impact.cap)}</div>
+      <div class="risk"><b>At risk:</b> ${esc(f.impact.at_risk)}</div>
+      <div class="scn">${esc(f.impact.scenario)}</div></div>`;
+  }).join('');
+})();
 
 /* ---- score track: stock -> hardened ---- */
 (function(){

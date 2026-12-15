@@ -30,9 +30,10 @@ from pathlib import Path
 
 from .scoring import Finding, summarize, ffi_category, FFI_TIMING, FFI_MEMORY, FFI_INFO
 from .predict import predict
+from .impact import hazards as impact_hazards
 
 SCHEMA = "blastradius/evidence/1"
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 FFI_ORDER = [FFI_TIMING, FFI_MEMORY, FFI_INFO]
 
 
@@ -122,6 +123,7 @@ def build_bundle(results: dict, policy_text: str | None = None,
                      "purely from host jitter; that count is not the signal."),
         },
         "containment_prediction": pred.to_json(),
+        "hazards": impact_hazards(stock),
         "iso26262_ffi": {
             "standard": "ISO 26262-6 Annex D / Part 9 §6; IEC 62304 segregation",
             "categories": _ffi_rollup(stock, pred),

@@ -52,6 +52,14 @@ OPEN (high), shmem OPEN, ipc-reach OPEN, name-squat OPEN — and the ones QNX
 > the worst channel, the real-time priority ceiling, is wide open. That's the
 > one that just froze our safety loop."
 
+Point at the terminal's **"What a compromised process can do to this system"**
+block (printed right under the table).
+
+> "And it doesn't stop at a score — it spells out the hazard: this process can
+> preempt every driver, exhaust RAM, reach 14 of 20 servers, and impersonate a
+> device. That's freedom-from-interference stated in safety-case language, not just
+> a security scan."
+
 ### 1:40–2:15 — Fix it with QNX's own mechanisms
 > "The fix uses QNX's own tools. `secpolgenerate` learns what every real process
 > legitimately needs; Blast Radius hardens that policy, denies the dangerous

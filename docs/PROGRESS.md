@@ -2,6 +2,30 @@
 
 A running record of what's built, decided, and still open. Newest at top.
 
+## 2026-12-14 — Core additions: impact model + one-step CI Action (DONE)
+
+Beyond UI: made the demo prove impact/scale/use, hitting the judging axes. All
+host-side so it is testable before the deadline (no untested C shipped).
+
+- [x] **Impact model (`host/blastradius/impact.py`).** Maps each of the 11 channels
+      to its concrete QNX consequence: the capability it grants, the subsystems it
+      endangers (control loops, io-sock, devb, device impersonation), and a grounded
+      automotive/medical scenario. Honest — describes the consequence of what the
+      probe measured, invents nothing. `hazards(findings)` returns one record per
+      reachable channel, worst-severity first.
+- [x] **Surfaced everywhere the score appears:** the `scan`/`score` terminal output
+      now prints "What a compromised process can do to this system" + a bottom-line
+      verdict (makes the live demo self-selling); the report has a new **"What a
+      compromised process can do"** section (severity-coded hazard cards); the
+      evidence bundle gains a `hazards` list (VERSION 1.2.0) so the safety artifact
+      names the hazard, which is what ISO 26262 hazard analysis wants.
+- [x] **Reusable GitHub Action (`action.yml`).** One-step adoption: `uses:
+      abhishaiganta/blast-radius@v1` with host/baseline/fail-over runs the gate +
+      SARIF. Concrete developer-tooling adoption story. README + devpost updated.
+- [x] Used ASCII (not em-dash) in impact strings so the terminal output is clean on
+      any console. Tests 17/17 (added impact + hazards + bundle-hazards tests).
+      Report re-rendered (76 KB) and verified in-browser; no console errors.
+
 ## 2026-12-14 — Report UI reskin: light test-&-measurement datasheet (DONE)
 
 The report read as the classic AI cluster (near-black ground + one bright

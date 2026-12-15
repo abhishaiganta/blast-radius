@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 from .scoring import Finding, summarize, CATEGORY_LABEL, ffi_category
 from .predict import predict
+from .impact import impact as channel_impact
 
 
 def _collect(scan: dict) -> dict:
@@ -21,6 +22,7 @@ def _collect(scan: dict) -> dict:
     for f in findings:
         d = dict(f.__dict__)
         d["ffi"] = ffi_category(f.id)   # ISO 26262 interference category
+        d["impact"] = channel_impact(f.id)  # concrete consequence when reachable
         fd.append(d)
     return {
         "score": s["score"], "grade": s["grade"],
@@ -163,6 +165,22 @@ _TEMPLATE = r"""<!DOCTYPE html>
   .leg span{display:inline-flex;align-items:center;gap:7px}
   .leg i{width:16px;height:3px;border-radius:2px;display:inline-block}
 
+  /* impact: what each reachable channel actually enables */
+  .hazards{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:720px){.hazards{grid-template-columns:1fr}}
+  .haz{border:1px solid var(--edge);border-left-width:3px;border-radius:3px;
+       padding:14px 16px;background:var(--panel2)}
+  .haz.s3{border-left-color:var(--alarm)} .haz.s2{border-left-color:var(--warn)} .haz.s1{border-left-color:var(--dim)}
+  .haz .t{font-weight:600;font-size:14px;display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+  .haz .sev{font-size:10.5px;font-weight:700;white-space:nowrap}
+  .haz.s3 .sev{color:var(--alarm)} .haz.s2 .sev{color:var(--warn)} .haz.s1 .sev{color:var(--dim)}
+  .haz .cap{font-size:13px;color:var(--ink);margin:8px 0 0;line-height:1.5}
+  .haz .risk{font-size:12.5px;color:var(--dim);margin-top:8px;line-height:1.5}
+  .haz .risk b{color:var(--ink);font-weight:600}
+  .haz .scn{font-size:12.5px;color:var(--dim);margin-top:7px;padding-top:7px;
+            border-top:1px solid var(--gridlo)}
+  .haz .scn::before{content:"e.g. ";color:var(--dim)}
+
   /* score readout bar */
   .scorebar{padding:20px 22px}
   .track{position:relative;height:46px;border:1px solid var(--edge);border-radius:3px;
@@ -266,6 +284,10 @@ _TEMPLATE = r"""<!DOCTYPE html>
     <span><i style="background:var(--safe)"></i>held inside</span>
     <span><i style="background:var(--dim);height:1px"></i>containment ring</span>
   </div>
+
+  <div class="chan"><h2>What a compromised process can do</h2><span class="ref">I1</span><span class="fill"></span></div>
+  <p class="scorenote">Each reachable channel is a concrete interference hazard on a live QNX system &mdash; the capability it hands an unprivileged process, and the subsystems it puts at risk. This is the impact behind the score, in the language the safety case speaks.</p>
+  <div class="hazards" id="hazards"></div>
 
   <div class="chan"><h2>Containment score</h2><span class="ref">S1</span><span class="fill"></span></div>
   <div class="inst scorebar">
@@ -490,6 +512,23 @@ function radial(coll, title){
 }
 document.getElementById('radials').innerHTML =
   radial(D.stock,'Stock image') + radial(D.hardened,'Hardened image');
+
+/* ---- impact: what each reachable channel actually enables ---- */
+(function(){
+  const sevn={3:'CRITICAL',2:'serious',1:'minor',0:'info'};
+  const hz=(D.stock.findings||[]).filter(f=>f.reachable && f.impact)
+            .sort((a,b)=>b.severity-a.severity);
+  const el=document.getElementById('hazards'); if(!el)return;
+  if(!hz.length){el.innerHTML='<p class="scorenote">No channel was reachable &mdash; a compromised process is fully contained.</p>';return;}
+  el.innerHTML = hz.map(f=>{
+    const c='s'+(f.severity>=3?3:f.severity>=2?2:1);
+    return `<div class="haz ${c}">
+      <div class="t"><span>${esc(f.title)}</span><span class="sev">${sevn[f.severity]||''}</span></div>
+      <div class="cap">${esc(f.impact.cap)}</div>
+      <div class="risk"><b>At risk:</b> ${esc(f.impact.at_risk)}</div>
+      <div class="scn">${esc(f.impact.scenario)}</div></div>`;
+  }).join('');
+})();
 
 /* ---- score track: stock -> hardened ---- */
 (function(){

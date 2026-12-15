@@ -39,7 +39,10 @@ QNX **actually allowed** next to what a contained task **should** be allowed.
 
 It then:
 1. **Scores** the result into a single 0–100 blast-radius number (lower = better),
-   weighted by severity.
+   weighted by severity — and **names the hazard behind the score**: each reachable
+   channel is mapped to its concrete consequence on a live QNX system (preempt every
+   driver, exhaust RAM, reach the network stack, impersonate a `/dev/can0`), stated
+   in the language a safety case speaks.
 2. **Auto-generates the hardening** from QNX's own mechanisms: it harvests a
    baseline policy with `secpolgenerate`, transforms it (caps the untrusted
    priority ability, denies name-squatting / RAM-pinning), and emits the
@@ -64,8 +67,9 @@ scans your running system, and hands you *your* score plus a SARIF file. Then
 **gate it in CI**: commit a baseline scan, add one step — `blastradius gate
 --host <target> --upload … --baseline hardened.json --fail-over 25` — and the day
 someone loosens a secpol rule or drops a `procnto -P` flag, the build fails with
-the exact channel that re-opened. SARIF puts the findings in your GitHub Security
-tab alongside your other code-scanning results.
+the exact channel that re-opened. It ships as a **reusable GitHub Action**
+(`action.yml`), so a QNX team adopts the gate in a few lines, and SARIF puts the
+findings in your GitHub Security tab alongside your other code-scanning results.
 
 ## The headline (measured, not simulated)
 

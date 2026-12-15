@@ -150,6 +150,18 @@ flag, the build fails** with the exact channel that re-opened. The included
 [GitHub Actions workflow](.github/workflows/ci.yml) runs the unit tests, proves
 the gate catches a regression, and uploads SARIF to code scanning.
 
+**Adopt it in one step.** Blast Radius ships as a reusable GitHub Action
+([`action.yml`](action.yml)), so any QNX project gates its isolation posture with
+a few lines:
+
+```yaml
+- uses: abhishaiganta/blast-radius@v1
+  with:
+    host: 10.0.0.5          # your QNX 8.0 target (hardware or QEMU)
+    baseline: hardened.json # your approved baseline scan (committed)
+    fail-over: '25'         # also fail if the blast-radius score exceeds this
+```
+
 > The probe is non-destructive — it tests reachability (e.g. `ConnectAttach`
 > without sending a message) so it is safe to run on a live system and to poll on
 > an interval. One caveat specific to **QEMU user-mode networking**: QNX's `sshd`
@@ -177,6 +189,16 @@ Each result is scored by severity into a single **blast-radius score** (0 =
 fully contained). The host CLI renders a self-contained HTML report with the
 before/after score, the timing collapse, a channel map, and the exact config
 lines that closed each hole.
+
+**It doesn't stop at a number — it names the hazard.** Every reachable channel is
+mapped to its concrete consequence on a live QNX system: the capability it hands a
+compromised process and the subsystems it endangers (control loops, `io-sock`,
+`devb`, device impersonation). The terminal output, the report's *"What a
+compromised process can do"* section, and the evidence bundle all state the impact
+in the language a safety case speaks — e.g. *a priority-63 spin freezes every
+real-time task; an unquota'd `/dev/shmem` allocation browns out the ECU; a fake
+`/dev/can0` feeds forged CAN frames.* That is the difference between a security
+scan and freedom-from-interference evidence.
 
 ## How the loop works
 
@@ -323,11 +345,12 @@ the other QNX isolation/auditing tools.
 
 ```
 target/probes/     QNX target agents (C): br_probe, br_hog, br_victim + Makefile (make ARCH=x86_64|aarch64le)
-host/blastradius/  host CLI: scan / score / gate / monitor / sarif / harden / predict / evidence / verify / report (Python, no deps)
+host/blastradius/  host CLI: scan / score / gate / monitor / sarif / harden / predict / evidence / verify / report + impact model (Python, no deps)
 host/tests/        unit tests (run: python3 host/tests/test_core.py)
 scripts/           audit.sh (one-command own-image audit), build-image.sh, qemu-run.sh, lib.sh, attack.sh
 images/            generated + hardened secpol policies
 examples/          sample scans (stock + hardened baseline) for the CI gate demo
+action.yml          reusable GitHub Action: one-step isolation gate for any QNX project
 .github/workflows/ CI: unit tests + isolation gate + SARIF upload
 demo/              run_all.sh (full pipeline) + assemble.py
 report/            generated HTML report + results.json
