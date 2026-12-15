@@ -80,7 +80,7 @@ three honest tiers (its **containment ledger**):
 in milliseconds, so you can iterate on a policy inside a pull request instead of
 waiting minutes for a `mkqnximage` + QEMU rebuild.
 
-![Blast Radius report: the measured 3,635 ms freeze caused by a process that had already dropped to an unprivileged uid, the interactive stock/hardened scope, and the containment ledger (proven / policy-pending / residual)](docs/report-screenshot.jpg)
+![Blast Radius report: the measured per-beat scope capture with the 3,635 ms freeze caused by a process that had already dropped to an unprivileged uid, and the before/after worst-case-stall readouts (3,635 ms stock → 37.5 ms hardened)](docs/report-screenshot.jpg)
 
 ## Why this matters, and why QNX specifically
 

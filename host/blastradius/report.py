@@ -65,12 +65,12 @@ _TEMPLATE = r"""<!DOCTYPE html>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   :root{
-    /* instrument bezel: a warm near-black, never pure #000 */
-    --panel:#0b0e13; --panel2:#121923; --screen:#090d13;
-    --grid:#1e2834; --gridlo:#141b25; --edge:#232e3b;
-    --ink:#e8edf3; --dim:#8a97a6; --faint:#55646f50;
-    /* one dominant signal (alarm). safe green is sparing + muted, not neon. */
-    --alarm:#ff4d5e; --alarm2:#ff8a62; --safe:#34c98a; --warn:#f0b429;
+    /* test-&-measurement datasheet: cool paper ground, ink text, white panels */
+    --panel:#eef1f5; --panel2:#ffffff; --screen:#ffffff;
+    --grid:#c7d0da; --gridlo:#e6eaf0; --edge:#d4dbe3;
+    --ink:#15202b; --dim:#5a6775; --faint:#8a97a650;
+    /* colour is strictly semantic: alarm = reached, safe = contained, warn = pending */
+    --alarm:#d11f3a; --alarm2:#c75300; --safe:#0c7a4c; --warn:#b06a00;
     --mono:"IBM Plex Mono",ui-monospace,"Cascadia Code",Consolas,monospace;
     --disp:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;
     --cond:"IBM Plex Sans Condensed","IBM Plex Sans","Segoe UI",system-ui,sans-serif;
@@ -78,17 +78,19 @@ _TEMPLATE = r"""<!DOCTYPE html>
   *{box-sizing:border-box}
   html{-webkit-text-size-adjust:100%}
   body{margin:0;background:
-      radial-gradient(1100px 560px at 82% -8%, #141c27 0%, transparent 58%),
-      var(--panel);
-    color:var(--ink);font-family:var(--disp);font-weight:400;line-height:1.6}
+      linear-gradient(180deg,#ffffff 0%, var(--panel) 240px);
+    color:var(--ink);font-family:var(--disp);font-weight:400;line-height:1.6;
+    -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
   .wrap{max-width:1080px;margin:0 auto;padding:40px 26px 110px}
   .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
 
   /* masthead: a nameplate + the one claim, instrument status on the right */
   .mast{display:flex;justify-content:space-between;align-items:flex-start;
         gap:28px;flex-wrap:wrap;border-bottom:1px solid var(--edge);padding-bottom:22px}
-  .plate{font-family:var(--mono);font-size:12px;font-weight:500;color:var(--dim);
-         letter-spacing:.02em;margin:0 0 10px}
+  .plate{font-size:13px;font-weight:500;color:var(--dim);margin:0 0 14px;
+         display:flex;align-items:center;gap:9px}
+  .plate b{color:var(--ink);font-weight:700}
+  .plate .mk{width:11px;height:11px;border-radius:2px;background:var(--alarm);flex:none}
   h1{margin:0;font-family:var(--cond);font-weight:700;font-size:clamp(34px,5.4vw,60px);
      letter-spacing:-.01em;line-height:1.02;max-width:17ch}
   .lede{color:var(--ink);margin:18px 0 0;max-width:60ch;font-size:17px;line-height:1.55}
@@ -99,7 +101,7 @@ _TEMPLATE = r"""<!DOCTYPE html>
   .capmeta .live{grid-column:1 / -1;display:inline-flex;align-items:center;gap:7px;color:var(--safe);margin-bottom:4px}
   .live i{width:7px;height:7px;border-radius:50%;background:var(--safe);
           box-shadow:0 0 0 0 var(--safe);animation:pulse 2.4s infinite}
-  @keyframes pulse{0%{box-shadow:0 0 0 0 #34c98a88}70%{box-shadow:0 0 0 7px #34c98a00}100%{box-shadow:0 0 0 0 #34c98a00}}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 #0c7a4c80}70%{box-shadow:0 0 0 7px #0c7a4c00}100%{box-shadow:0 0 0 0 #0c7a4c00}}
 
   /* section marker: a measurement-channel label, not an all-caps eyebrow */
   .chan{display:flex;align-items:baseline;gap:14px;margin:72px 0 18px}
@@ -118,7 +120,7 @@ _TEMPLATE = r"""<!DOCTYPE html>
   /* scope hero */
   .scopewrap{padding:20px 22px}
   .scopehead{display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;
-             font-family:var(--mono);font-size:11px;color:var(--dim);margin-bottom:8px}
+             font-size:12px;color:var(--dim);margin-bottom:10px}
   .scope{width:100%;height:auto;display:block}
   .reads{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:18px}
   @media(max-width:620px){.reads{grid-template-columns:1fr}}
@@ -136,15 +138,15 @@ _TEMPLATE = r"""<!DOCTYPE html>
   /* interactive controls: view toggle + attack replay */
   .ctl{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:2px 0 12px}
   .seg{display:inline-flex;border:1px solid var(--edge);border-radius:4px;overflow:hidden}
-  .seg button{background:transparent;color:var(--dim);border:0;font-family:var(--mono);
-     font-size:11px;padding:6px 13px;cursor:pointer;letter-spacing:.03em;transition:background .15s,color .15s}
+  .seg button{background:transparent;color:var(--dim);border:0;font-family:var(--disp);
+     font-size:12.5px;font-weight:500;padding:7px 15px;cursor:pointer;transition:background .15s,color .15s}
   .seg button+button{border-left:1px solid var(--edge)}
-  .seg button.on{background:var(--panel2);color:var(--ink)}
-  .seg button:hover:not(.on){color:var(--ink)}
-  .play{background:var(--panel2);color:var(--ink);border:1px solid var(--edge);border-radius:4px;
-     font-family:var(--mono);font-size:11px;padding:6px 13px;cursor:pointer;transition:border-color .15s}
-  .play:hover{border-color:var(--safe)}
-  .play[data-run="1"]{border-color:var(--alarm);color:var(--alarm)}
+  .seg button.on{background:var(--ink);color:#fff}
+  .seg button:hover:not(.on){color:var(--ink);background:#e6eaf0}
+  .play{background:var(--ink);color:#fff;border:1px solid var(--ink);border-radius:4px;
+     font-family:var(--disp);font-size:12.5px;font-weight:500;padding:7px 15px;cursor:pointer;transition:opacity .15s}
+  .play:hover{opacity:.88}
+  .play[data-run="1"]{background:var(--alarm);border-color:var(--alarm);color:#fff}
   .nowread{font-size:11px;color:var(--dim);margin-left:auto;min-width:0}
   .read{transition:opacity .2s}
   .read.dim{opacity:.3}
@@ -166,7 +168,7 @@ _TEMPLATE = r"""<!DOCTYPE html>
   .track{position:relative;height:46px;border:1px solid var(--edge);border-radius:3px;
          background:repeating-linear-gradient(90deg,transparent 0 9.9%,var(--gridlo) 10% 10.05%);margin:16px 0 6px}
   .track .seg{position:absolute;top:0;bottom:0;border-radius:2px;display:flex;align-items:center;
-              padding:0 12px;font-family:var(--mono);font-weight:700;font-size:13px;color:#06100b}
+              padding:0 12px;font-family:var(--mono);font-weight:700;font-size:13px;color:#fff}
   .track .ticks{position:absolute;inset:0;display:flex;justify-content:space-between;
                 font-family:var(--mono);font-size:10px;color:var(--dim);padding:2px 4px;pointer-events:none}
   .scorenote{color:var(--dim);font-size:13.5px}
@@ -187,7 +189,7 @@ _TEMPLATE = r"""<!DOCTYPE html>
   .lcol li .bs{font-family:var(--mono);font-size:10.5px;color:var(--dim);display:block;margin-top:2px}
   .lcol li.none{color:var(--dim);font-style:italic;border-top:0}
   .diff .b-measured{color:var(--safe)} .diff .b-secpol-type{color:var(--warn)}
-  .diff .b-image{color:#7fb4ff} .diff .b-baseline{color:var(--dim)}
+  .diff .b-image{color:#2f6fb0} .diff .b-baseline{color:var(--dim)}
   .diff .tag{font-family:var(--disp);font-size:10.5px;font-weight:600;text-transform:none;
      border:1px solid currentColor;border-radius:3px;padding:0 6px;margin-left:8px;white-space:nowrap}
 
@@ -196,28 +198,28 @@ _TEMPLATE = r"""<!DOCTYPE html>
   .log th{text-align:left;font-family:var(--mono);font-weight:500;font-size:11px;color:var(--dim);
           padding:0 12px 10px;border-bottom:1px solid var(--edge)}
   .log td{padding:12px;border-bottom:1px solid var(--gridlo);vertical-align:top}
-  .log tr:hover td{background:#121a2340}
+  .log tr:hover td{background:#f2f5f8}
   .log .nm{font-weight:600} .log .id{font-family:var(--mono);font-size:11px;color:var(--dim);margin-top:2px}
   .log .ffi{font-size:12px;color:var(--dim)}
   .stat{font-family:var(--mono);font-size:11px;font-weight:700;padding:3px 8px;border-radius:3px;white-space:nowrap}
-  .stat.open{color:var(--alarm);background:#ff546812;border:1px solid #ff546840}
-  .stat.shut{color:var(--safe);background:#46e0a012;border:1px solid #46e0a040}
+  .stat.open{color:var(--alarm);background:#d11f3a14;border:1px solid #d11f3a40}
+  .stat.shut{color:var(--safe);background:#0c7a4c14;border:1px solid #0c7a4c40}
   .obs.s3{color:var(--alarm)} .obs.s2{color:var(--warn)} .obs.s1{color:var(--dim)} .obs.muted{color:var(--dim)}
   .fix{color:var(--dim);font-size:12.5px}
-  code{font-family:var(--mono);font-size:12px;color:#bfe3ff;background:#0c141c;
+  code{font-family:var(--mono);font-size:12px;color:#0b5e8a;background:#eef3f7;
        border:1px solid var(--edge);border-radius:3px;padding:1px 5px}
 
   /* changelog diff */
   .diff{font-family:var(--mono);font-size:12.5px;border:1px solid var(--edge);border-radius:4px;overflow:hidden}
   .diff .row{display:grid;grid-template-columns:22px 1fr;border-bottom:1px solid var(--gridlo)}
   .diff .row:last-child{border-bottom:0}
-  .diff .g{color:var(--safe);background:#46e0a00c;text-align:center;padding:9px 0;user-select:none}
-  .diff .m{color:var(--dim);background:#1b2430;text-align:center;padding:9px 0;user-select:none}
+  .diff .g{color:var(--safe);background:#0c7a4c12;text-align:center;padding:9px 0;user-select:none}
+  .diff .m{color:var(--dim);background:#eef2f6;text-align:center;padding:9px 0;user-select:none}
   .diff .c{padding:9px 13px}
   .diff .c .why{color:var(--dim);font-family:var(--disp);font-size:12.5px;margin-top:3px}
   .diff .closes{color:var(--safe)}
 
-  .raw{font-family:var(--mono);font-size:12px;color:var(--dim);background:var(--screen);
+  .raw{font-family:var(--mono);font-size:12px;color:var(--dim);background:#f7f9fb;
        border:1px solid var(--edge);border-radius:4px;padding:16px 18px;overflow-x:auto;
        line-height:1.75;white-space:pre-wrap;word-break:break-word;margin:0}
   .raw .p{color:var(--ink)} .raw .a{color:var(--alarm)} .raw .s{color:var(--safe)}
@@ -229,7 +231,7 @@ _TEMPLATE = r"""<!DOCTYPE html>
 <div class="wrap">
   <header class="mast">
     <div>
-      <p class="plate">Blast&nbsp;Radius &mdash; QNX&nbsp;8.0 isolation auditor</p>
+      <p class="plate"><span class="mk"></span><b>Blast&nbsp;Radius</b> &mdash; isolation auditor for QNX&nbsp;8.0</p>
       <h1>An unprivileged process froze a safety loop for 3.6&nbsp;seconds.</h1>
       <p class="lede">Measured live on the stock QNX&nbsp;8.0 image every developer builds with <code>mkqnximage</code>: a process that has already <b>dropped to an unprivileged uid</b> still starves a priority-21 control loop for seconds &mdash; because on QNX, isolation is governed by <b>secpol type, not uid</b>. Dropping root does not contain you. This is that capture, the blast-radius score, the policy that closes the gap, and the freedom-from-interference evidence &mdash; measured, predicted, and hash-stamped.</p>
     </div>
@@ -267,7 +269,7 @@ _TEMPLATE = r"""<!DOCTYPE html>
 
   <div class="chan"><h2>Containment score</h2><span class="ref">S1</span><span class="fill"></span></div>
   <div class="inst scorebar">
-    <div class="scorehead mono" style="display:flex;justify-content:space-between;font-size:11px;color:var(--dim)">
+    <div class="scorehead" style="display:flex;justify-content:space-between;font-size:12px;color:var(--dim)">
       <span>blast-radius index &middot; 0 = fully contained, 100 = reaches everything</span>
       <span id="score-delta"></span>
     </div>
@@ -495,7 +497,7 @@ document.getElementById('radials').innerHTML =
   document.getElementById('track').innerHTML =
     `<div class="ticks"><span>0</span><span>50</span><span>100</span></div>
      <div class="seg" style="left:0;width:${Math.max(h,6)}%;background:var(--safe)">${h}</div>
-     <div class="seg" style="left:${h}%;width:${Math.max(s-h,0)}%;background:var(--alarm);opacity:.85;color:#1a0608">${s}</div>`;
+     <div class="seg" style="left:${h}%;width:${Math.max(s-h,0)}%;background:var(--alarm);opacity:.92;color:#fff">${s}</div>`;
   document.getElementById('score-delta').innerHTML=`stock ${s} &rarr; hardened ${h}`;
   document.getElementById('score-note').innerHTML =
     `The highest-severity channel &mdash; the real-time priority ceiling &mdash; moves from `+

@@ -2,6 +2,33 @@
 
 A running record of what's built, decided, and still open. Newest at top.
 
+## 2026-12-14 — Report UI reskin: light test-&-measurement datasheet (DONE)
+
+The report read as the classic AI cluster (near-black ground + one bright
+acid-green accent + monospace on every label). Reskinned it, in `report.py`
+CSS/HTML only — no data or interaction logic touched — into a credible light
+engineering datasheet:
+
+- Cool paper ground (#eef1f5), ink text (#15202b), white instrument panels with
+  graph-paper grids and corner ticks. Flipped all `:root` vars + the handful of
+  hardcoded dark hexes (log hover, stat tints, code, diff cells, score-bar text,
+  pulse, raw block).
+- Colour is now strictly semantic: red = reached/alarm, green = contained/safe,
+  amber = policy-pending, blue = code/flags. No decorative accent.
+- Monospace confined to actual data (numeric readouts, status table, raw capture,
+  code chips, figure refs). Prose, labels, controls, section eyebrows → IBM Plex
+  Sans. Toggle/Replay are now sans dark pills.
+- Nameplate: a signal-red mark + "Blast Radius — isolation auditor for QNX 8.0"
+  (sans), replacing the mono tracked eyebrow.
+- Verified in-browser section by section (hero, scope freeze, radial, score bar,
+  ledger, findings, diff, raw) — no console errors, 14/14 tests still pass.
+- Refreshed docs/report-screenshot.jpg to the new light hero (scope freeze +
+  3,635→37.5 ms readouts) and updated the README caption.
+
+Rationale: user flagged the dark theme as an AI tell; a light T&M-datasheet look
+is more distinctive and more credible to the safety/automotive judges. See
+[[qnx-hackathon-user-prefs]].
+
 ## 2026-12-11 — "Runs on your own image" finalization (DONE)
 
 Verified end-to-end that Blast Radius is a genuine general-purpose auditor, not a
