@@ -12,3 +12,13 @@ qnxhack/
 # editable-install metadata
 *.egg-info/
 __pycache__/
+
+# demo video + video-production assets (the video lives on YouTube, not the repo)
+/demo/blast-radius-demo.mp4
+/demo/reel.html
+/demo/reel-data.js
+/demo/narration.txt
+/demo/gallery/
+
+# local submission notes (not for the public repo)
+/docs/devpost-submission.md
