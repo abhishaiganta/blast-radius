@@ -44,5 +44,9 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
+      # Let the uploaded artifact's metadata become consistent before deploy-pages
+      # queries it (avoids an intermittent "Found 0 artifacts" race).
+      - name: Wait for artifact metadata to settle
+        run: sleep 20
       - id: deployment
         uses: actions/deploy-pages@v4
