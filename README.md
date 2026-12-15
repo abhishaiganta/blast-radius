@@ -368,5 +368,5 @@ action.yml          reusable GitHub Action: one-step isolation gate for any QNX 
 .github/workflows/ CI: unit tests + isolation gate + SARIF upload
 demo/              run_all.sh (full pipeline) + assemble.py
 report/            generated HTML report + results.json
-docs/              why-different (prior art), secpol deep-dive, FFI/ISO 26262 mapping, codelab, video script + record-ready teleprompter, Devpost copy, progress log
+docs/              why-different (prior art), secpol deep-dive, FFI/ISO 26262 mapping, codelab
 ```
